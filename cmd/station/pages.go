@@ -133,14 +133,12 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"npub": npub, 
 {{template "foot" .}}{{end}}
 
 {{define "on-air"}}{{template "head" (dict "Title" "On air" "Name" .Name "Named" .Named)}}{{template "header" .}}
-<main class="wrap onair"><p class="lead">On air: the health of every rig, live. {{template "help" "on-air"}}</p>
+<main class="wrap onair"><div class="onair-top"><h1 class="onair-title">On air</h1>{{template "help" "on-air"}}<p class="onair-summary" id="onairSummary" aria-live="polite"><span class="muted">Connecting…</span></p></div>
 <div class="helptext" id="help-on-air" hidden>
-<p>Every host enrolled here and its devices, updated as they change; no need to reload. Problems come first.</p>
-<p><b>On air.</b> The device works. <b>Asleep</b> means it works but its screen or bus is asleep. <b>Dead air</b> means the host is up but the device isn't usable, for example a phone that has dropped off USB; the line under it says why and since when. <b>No report</b> means the host is online but hasn't reported for 30 seconds, usually an older Roadie that doesn't report yet. <b>Off air</b> means the host's tunnel to the station is down.</p>
-<p><b>Checks and counts</b> are the host's own: what works right now, and how many times something happened today on the host's clock. <b>Host</b> shows its temperature, whether it is throttling, how long it has been up, and its software.</p>
+<p>Every device on every host enrolled here, live: no need to reload. Problems come first.</p>
+<p><b>✓ On air</b>: working. <b>✕ Dead air</b>: the host is up but the device isn't usable, with the reason under it. <b>☾ Asleep</b>: working, asleep. <b>? No report</b>: the host is online but hasn't reported for 30 seconds, usually an older Roadie. <b>Off air</b>: the host is offline. Click a tile for its checks, today's counts and the host.</p>
 </div>
-<p class="onair-summary" id="onairSummary" aria-live="polite"><span class="muted">Connecting…</span></p>
-<div id="onairRigs"></div>
+<div class="onair-grid" id="onairRigs"></div>
 <noscript><p class="msg">This page needs JavaScript; <a href="/v1/on-air">/v1/on-air</a> has the same picture as JSON.</p></noscript>
 <script src="/viewer/on-air.js" defer></script>
 </main>{{template "foot" .}}{{end}}

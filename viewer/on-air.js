@@ -1,21 +1,16 @@
-// On air: the station's live page of every rig and device. It listens to
-// /v1/on-air/events, which sends the whole picture whenever it changes,
-// and redraws. Times are sent as timestamps; the page counts the seconds
-// itself, so the stream stays quiet while nothing changes.
+// On air: the station's live page of every device, one tile each, readable
+// at a glance: a big ✓ or ✕, the host, and the reason when something's
+// wrong. A tile opens to its checks, today's counts and the host. It
+// listens to /v1/on-air/events, which sends the whole picture whenever it
+// changes; times come as timestamps and the page counts the seconds.
 (function () {
   'use strict';
-  var rigsEl = document.getElementById('onairRigs');
+  var grid = document.getElementById('onairRigs');
   var summaryEl = document.getElementById('onairSummary');
-  if (!rigsEl || !summaryEl) return;
+  if (!grid || !summaryEl) return;
 
-  var STATES = {
-    off_air: 'Off air',
-    dead_air: 'Dead air',
-    no_report: 'No report',
-    asleep: 'Asleep',
-    on_air: 'On air'
-  };
-  var ORDER = ['off_air', 'dead_air', 'no_report', 'asleep', 'on_air'];
+  var MARK = {on_air: '✓', dead_air: '✕', off_air: '✕', asleep: '☾', no_report: '?'};
+  var open = {}; // tiles the person opened stay open across updates
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -24,139 +19,124 @@
     return e;
   }
 
-  // A live "how long ago": the element keeps its timestamp and tick()
-  // rewrites it every second.
-  function ago(iso, prefix, suffix) {
-    var e = el('span', 'ago');
-    e.dataset.t = iso;
-    e.dataset.prefix = prefix || '';
-    e.dataset.suffix = suffix || '';
-    return e;
-  }
   function span(seconds) {
     if (seconds < 0) seconds = 0;
     if (seconds < 60) return Math.floor(seconds) + 's';
     if (seconds < 3600) return Math.floor(seconds / 60) + 'm';
-    if (seconds < 86400) {
-      var h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60);
-      return h + 'h' + (m ? ' ' + m + 'm' : '');
-    }
+    if (seconds < 86400) return Math.floor(seconds / 3600) + 'h ' + Math.floor((seconds % 3600) / 60) + 'm';
     return Math.floor(seconds / 86400) + 'd ' + Math.floor((seconds % 86400) / 3600) + 'h';
+  }
+  // A live duration: the element keeps its timestamp; tick() rewrites it.
+  function since(iso, before, after) {
+    var e = el('span', 'ago');
+    e.dataset.t = iso;
+    e.dataset.before = before || '';
+    e.dataset.after = after || '';
+    return e;
   }
   function tick() {
     var now = Date.now();
-    var els = document.querySelectorAll('.ago');
+    var els = grid.querySelectorAll('.ago');
     for (var i = 0; i < els.length; i++) {
       var t = Date.parse(els[i].dataset.t);
-      if (isNaN(t)) continue;
-      els[i].textContent = els[i].dataset.prefix + span((now - t) / 1000) + els[i].dataset.suffix;
+      if (!isNaN(t)) els[i].textContent = els[i].dataset.before + span((now - t) / 1000) + els[i].dataset.after;
     }
   }
 
-  function badge(state) {
-    return el('span', 'state ' + state.replace('_', '-'), STATES[state] || state);
+  // The reason in a few words: the first failing check, else the state.
+  function reason(d, rig) {
+    if (d.state === 'off_air') return 'host offline';
+    if (d.state === 'no_report') return 'no report';
+    if (d.state === 'asleep') return 'asleep';
+    if (d.state !== 'dead_air') return '';
+    var bad = (d.checks || []).filter(function (c) { return !c.ok; })[0];
+    if (!bad) return 'not usable';
+    var words = {USB: 'off USB', Audio: 'no audio', Video: 'no video'};
+    return words[bad.name] || (bad.name + ' failing');
   }
 
-  function hostLine(rig) {
-    var p = el('p', 'sub hostline');
-    var bits = [];
-    var h = rig.host;
-    if (h) {
-      if (h.temp_c) bits.push(h.temp_c.toFixed(0) + ' °C');
-      if (h.throttled) bits.push('throttled: ' + h.throttled);
-      if (h.uptime_s) bits.push('up ' + span(h.uptime_s));
-      if (h.os) bits.push(h.os);
-    }
-    if (rig.version) bits.push('Roadie ' + rig.version);
-    p.textContent = bits.join(' · ');
-    if (rig.reported) {
-      if (bits.length) p.appendChild(document.createTextNode(' · '));
-      p.appendChild(ago(rig.reported, 'reported ', ' ago'));
-    }
-    if (h && h.throttled) p.classList.add('warn');
-    return p;
-  }
+  function tile(d, rig) {
+    var cls = d.state.replace('_', '-');
+    var t = el('details', 'onair-tile ' + cls);
+    t.open = !!open[d.id];
+    t.addEventListener('toggle', function () { open[d.id] = t.open; });
+    var s = el('summary');
+    var mark = el('span', 'mark', MARK[d.state] || '?');
+    mark.setAttribute('aria-label', d.state.replace('_', ' '));
+    s.appendChild(mark);
+    s.appendChild(el('span', 'host', rig.name));
+    s.appendChild(el('span', 'dev', d.name));
+    var why = reason(d, rig);
+    var w = el('span', 'why' + (d.state === 'dead_air' || d.state === 'off_air' ? '' : ' calm'), why);
+    if (why && d.since) w.appendChild(since(d.since, ' · ', ''));
+    s.appendChild(w);
+    if (d.holder) s.appendChild(el('span', 'inuse', 'in use'));
+    t.appendChild(s);
 
-  function deviceRow(d) {
-    var row = el('div', 'onair-dev ' + d.state.replace('_', '-'));
-    var head = el('div', 'devhead');
-    head.appendChild(badge(d.state));
-    var a = el('a', 'devname', d.title || d.name);
-    a.href = '/devices/' + d.id + '/view';
-    head.appendChild(a);
-    if (d.since && d.state !== 'on_air') head.appendChild(ago(d.since, 'for ', ''));
-    if (d.holder) {
-      var held = el('span', 'held', 'in use by ' + d.holder);
-      if (d.held) held.appendChild(ago(d.held, ' for ', ''));
-      head.appendChild(held);
-    }
-    row.appendChild(head);
-    if (d.note) row.appendChild(el('p', 'note', d.note));
-    if ((d.checks && d.checks.length) || (d.counts && d.counts.length)) {
-      var line = el('div', 'chips');
-      (d.checks || []).forEach(function (c) {
-        var chip = el('span', 'chip ' + (c.ok ? 'ok' : 'bad'), (c.ok ? '✓ ' : '✕ ') + c.name);
+    var more = el('div', 'more');
+    if (d.note) more.appendChild(el('p', null, d.note));
+    if (d.checks && d.checks.length) {
+      var p = el('p');
+      d.checks.forEach(function (c) {
+        var chip = el('span', 'chk' + (c.ok ? '' : ' bad'), (c.ok ? '✓ ' : '✕ ') + c.name);
         if (c.detail) chip.title = c.detail;
-        line.appendChild(chip);
+        p.appendChild(chip);
       });
-      var today = (d.counts || []).filter(function (c) { return c.n > 0; });
-      if (today.length) {
-        line.appendChild(el('span', 'today', 'today: ' + today.map(function (c) { return c.name + ' ' + c.n; }).join(' · ')));
-      }
-      row.appendChild(line);
+      more.appendChild(p);
     }
-    return row;
-  }
-
-  function rigCard(rig) {
-    var card = el('section', 'card onair-rig' + (rig.online ? '' : ' offline'));
-    var head = el('div', 'righead');
-    var dot = el('span', 'dot' + (rig.online ? ' on' : ''));
-    head.appendChild(dot);
-    head.appendChild(el('h3', null, rig.name));
-    head.appendChild(el('span', 'sub', rig.id));
-    card.appendChild(head);
-    card.appendChild(hostLine(rig));
-    if (!rig.devices || !rig.devices.length) {
-      card.appendChild(el('p', 'muted', rig.online ? 'No devices announced.' : 'Offline, no devices announced.'));
+    var today = (d.counts || []).filter(function (c) { return c.n > 0; });
+    more.appendChild(el('p', null, today.length ? 'Today: ' + today.map(function (c) { return c.name + ' ' + c.n; }).join(', ') : 'Nothing today.'));
+    if (d.holder) {
+      var h = el('p', null, 'In use by ' + d.holder);
+      if (d.held) h.appendChild(since(d.held, ' for ', ''));
+      more.appendChild(h);
     }
-    (rig.devices || []).forEach(function (d) { card.appendChild(deviceRow(d)); });
-    return card;
+    var host = [];
+    if (rig.host) {
+      if (rig.host.temp_c) host.push(Math.round(rig.host.temp_c) + ' °C');
+      if (rig.host.throttled) host.push(rig.host.throttled);
+      if (rig.host.uptime_s) host.push('up ' + span(rig.host.uptime_s));
+      if (rig.host.os) host.push(rig.host.os);
+    }
+    if (rig.version) host.push('Roadie ' + rig.version);
+    var hp = el('p', 'mono', host.join(' · '));
+    if (rig.reported) hp.appendChild(since(rig.reported, (host.length ? ' · ' : '') + 'reported ', ' ago'));
+    more.appendChild(hp);
+    var a = el('a', null, d.title && d.title !== d.name ? 'Watch ' + d.title : 'Watch');
+    a.href = '/devices/' + d.id + '/view';
+    more.appendChild(el('p')).appendChild(a);
+    t.appendChild(more);
+    return t;
   }
 
   function render(v) {
+    var c = v.counts || {};
+    var good = c.on_air || 0, bad = (c.dead_air || 0) + (c.off_air || 0), other = (c.asleep || 0) + (c.no_report || 0);
     summaryEl.textContent = '';
-    var counts = v.counts || {};
-    var total = 0;
-    ORDER.forEach(function (s) {
-      var n = counts[s] || 0;
-      total += n;
-      if (!n) return;
-      var pill = badge(s);
-      pill.textContent = n + ' ' + (STATES[s] || s).toLowerCase();
-      summaryEl.appendChild(pill);
+    function part(n, cls, label) {
+      var p = el('span', cls);
+      p.appendChild(el('span', 'n', String(n)));
+      p.appendChild(document.createTextNode(label));
+      summaryEl.appendChild(p);
+    }
+    part(good, 'ok', '✓ on air');
+    if (bad) part(bad, 'bad', '✕ need attention');
+    if (other) part(other, 'other', 'asleep or not reporting');
+    grid.textContent = '';
+    (v.rigs || []).forEach(function (rig) {
+      (rig.devices || []).forEach(function (d) { grid.appendChild(tile(d, rig)); });
     });
-    if (!total) summaryEl.appendChild(el('span', 'muted', 'No devices yet.'));
-    rigsEl.textContent = '';
-    (v.rigs || []).forEach(function (r) { rigsEl.appendChild(rigCard(r)); });
-    var bad = (counts.off_air || 0) + (counts.dead_air || 0);
+    if (!grid.children.length) grid.appendChild(el('p', 'muted', 'No devices yet.'));
     document.title = (bad ? '(' + bad + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
     tick();
   }
 
-  function connect() {
-    var es = new EventSource('/v1/on-air/events');
-    es.onmessage = function (e) {
-      try { render(JSON.parse(e.data)); } catch (err) { /* a bad frame: keep the last picture */ }
-    };
-    es.onerror = function () {
-      // EventSource reconnects by itself; say so meanwhile.
-      if (!summaryEl.querySelector('.reconnecting')) {
-        summaryEl.appendChild(el('span', 'muted reconnecting', ' Reconnecting…'));
-      }
-    };
-  }
-
-  connect();
+  var es = new EventSource('/v1/on-air/events');
+  es.onmessage = function (e) {
+    try { render(JSON.parse(e.data)); } catch (err) { /* a bad frame: keep the last picture */ }
+  };
+  es.onerror = function () {
+    if (!summaryEl.querySelector('.reconnecting')) summaryEl.appendChild(el('span', 'other reconnecting', 'reconnecting…'));
+  };
   setInterval(tick, 1000);
 })();
