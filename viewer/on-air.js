@@ -11,6 +11,26 @@
 
   var MARK = {on_air: '✓', dead_air: '✕', off_air: '✕', asleep: '☾', no_report: '?'};
   var open = {}; // tiles the person opened stay open across updates
+  var toggle = document.getElementById('onairToggle');
+  // Expand all is remembered on this browser; single tiles for this visit.
+  var all = false;
+  try { all = localStorage.getItem('onair-expanded') === '1'; } catch (e) { /* private mode */ }
+  function showToggle() {
+    if (!toggle) return;
+    toggle.textContent = all ? 'Collapse all' : 'Expand all';
+    toggle.setAttribute('aria-pressed', String(all));
+  }
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      all = !all;
+      open = {};
+      try { localStorage.setItem('onair-expanded', all ? '1' : '0'); } catch (e) { /* private mode */ }
+      var tiles = grid.querySelectorAll('details.onair-tile');
+      for (var i = 0; i < tiles.length; i++) tiles[i].open = all;
+      showToggle();
+    });
+  }
+  showToggle();
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -58,7 +78,7 @@
   function tile(d, rig) {
     var cls = d.state.replace('_', '-');
     var t = el('details', 'onair-tile ' + cls);
-    t.open = !!open[d.id];
+    t.open = d.id in open ? open[d.id] : all;
     t.addEventListener('toggle', function () { open[d.id] = t.open; });
     var s = el('summary');
     var mark = el('span', 'mark', MARK[d.state] || '?');
@@ -81,24 +101,20 @@
       });
       s.appendChild(row);
     }
-    var drops = (d.counts || []).filter(function (c) { return c.name === 'USB drops'; })[0];
-    if (drops) {
-      s.appendChild(el('span', 'today' + (drops.n ? ' some' : ''), drops.n ? 'today: ' + drops.n + (drops.n === 1 ? ' drop' : ' drops') : 'no drops today'));
+    if (d.state !== 'off_air' && d.state !== 'no_report') {
+      if (d.last_issue && d.last_issue_at) {
+        var li = el('span', 'last' + (Date.now() - Date.parse(d.last_issue_at) < 3600e3 ? ' recent' : ''), 'last issue: ' + d.last_issue);
+        li.appendChild(since(d.last_issue_at, ' · ', ' ago'));
+        s.appendChild(li);
+      } else {
+        s.appendChild(el('span', 'last', 'no issues logged'));
+      }
     }
     if (d.holder) s.appendChild(el('span', 'inuse', 'in use · ' + d.holder));
     t.appendChild(s);
 
     var more = el('div', 'more');
     if (d.note) more.appendChild(el('p', null, d.note));
-    if (d.checks && d.checks.length) {
-      var p = el('p');
-      d.checks.forEach(function (c) {
-        var chip = el('span', 'chk' + (c.ok ? '' : ' bad'), (c.ok ? '✓ ' : '✕ ') + c.name);
-        if (c.detail) chip.title = c.detail;
-        p.appendChild(chip);
-      });
-      more.appendChild(p);
-    }
     var today = (d.counts || []).filter(function (c) { return c.n > 0; });
     more.appendChild(el('p', null, today.length ? 'Today: ' + today.map(function (c) { return c.name + ' ' + c.n; }).join(', ') : 'Nothing today.'));
     if (d.holder) {

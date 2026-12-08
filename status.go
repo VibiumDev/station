@@ -36,6 +36,10 @@ type DeviceStatus struct {
 	Note   string        `json:"note,omitempty"`   // one line for people, e.g. why it is dead air
 	Checks []StatusCheck `json:"checks,omitempty"` // in display order
 	Counts []StatusCount `json:"counts,omitempty"` // events today, in display order
+	// LastIssue is the rig's most recent problem with the device, in a few
+	// words, and when; empty when it has none on record.
+	LastIssue   string    `json:"last_issue,omitempty"`
+	LastIssueAt time.Time `json:"last_issue_at,omitzero"`
 }
 
 // StatusCheck is one part of a device that works or doesn't.
@@ -74,7 +78,7 @@ func (s RigStatus) Clean() RigStatus {
 		default:
 			continue
 		}
-		d.Name, d.Note = clip(d.Name), clip(d.Note)
+		d.Name, d.Note, d.LastIssue = clip(d.Name), clip(d.Note), clip(d.LastIssue)
 		if len(d.Checks) > maxStatusItems {
 			d.Checks = d.Checks[:maxStatusItems]
 		}

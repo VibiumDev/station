@@ -94,16 +94,18 @@ type onAirRig struct {
 }
 
 type onAirDevice struct {
-	ID     string                `json:"id"`
-	Name   string                `json:"name"`
-	Title  string                `json:"title"`
-	State  string                `json:"state"`
-	Since  time.Time             `json:"since,omitzero"`
-	Note   string                `json:"note,omitempty"`
-	Checks []station.StatusCheck `json:"checks,omitempty"`
-	Counts []station.StatusCount `json:"counts,omitempty"`
-	Holder string                `json:"holder,omitempty"`
-	Held   time.Time             `json:"held,omitzero"`
+	ID      string                `json:"id"`
+	Name    string                `json:"name"`
+	Title   string                `json:"title"`
+	State   string                `json:"state"`
+	Since   time.Time             `json:"since,omitzero"`
+	Note    string                `json:"note,omitempty"`
+	Checks  []station.StatusCheck `json:"checks,omitempty"`
+	Counts  []station.StatusCount `json:"counts,omitempty"`
+	Issue   string                `json:"last_issue,omitempty"`
+	IssueAt time.Time             `json:"last_issue_at,omitzero"`
+	Holder  string                `json:"holder,omitempty"`
+	Held    time.Time             `json:"held,omitzero"`
 }
 
 // onAirSnapshot is the whole picture, worst rigs first. It holds no
@@ -143,6 +145,7 @@ func (s *server) onAirSnapshot(ctx context.Context, now time.Time) (onAirView, e
 				dv.State = stateNoReport
 			default:
 				dv.State, dv.Since, dv.Note, dv.Checks, dv.Counts = ds.State, ds.Since, ds.Note, ds.Checks, ds.Counts
+				dv.Issue, dv.IssueAt = ds.LastIssue, ds.LastIssueAt
 			}
 			if l, err := s.db.Current(ctx, d.ID); err == nil {
 				dv.Holder, dv.Held = l.Subject, l.CreatedAt

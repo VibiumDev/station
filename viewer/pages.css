@@ -494,7 +494,7 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 /* On air: one tile per device, readable at a glance. */
 .onair-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 4px 0 16px; }
 .onair-title { margin: 0; font: 700 26px/1.2 var(--sans); }
-.onair-summary { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 0 0 0 auto; font: 600 16px/1.4 var(--sans); }
+.onair-summary { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 0 4px 0 auto; font: 600 16px/1.4 var(--sans); }
 .onair-summary .n { font-size: 22px; margin-right: 4px; }
 .onair-summary .ok { color: var(--success-text); }
 .onair-summary .bad { color: var(--error-text); }
@@ -525,6 +525,6 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .onair-tile .checks .chk b { font-size: 15px; }
 .onair-tile .checks .chk.ok b { color: var(--success-text); }
 .onair-tile .checks .chk.bad { color: var(--error-text); font-weight: 600; }
-.onair-tile .today { font: 12.5px var(--sans); color: var(--text-muted); }
-.onair-tile .today.some { color: var(--text-2); font-weight: 600; }
+.onair-tile .last { font: 12.5px var(--sans); color: var(--text-muted); }
+.onair-tile .last.recent { color: var(--text-2); font-weight: 600; }
 .onair-tile .inuse { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
