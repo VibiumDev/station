@@ -30,6 +30,9 @@ type Server struct {
 
 	// OnOnline is told when a rig's tunnel comes up or goes down. Optional.
 	OnOnline func(rigID string, online bool)
+	// OnStatus receives a rig's report on itself, trimmed to the station's
+	// limits. Optional.
+	OnStatus func(rigID string, status station.RigStatus)
 
 	mu   sync.Mutex
 	rigs map[string]*conn
@@ -246,6 +249,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case typePing:
 			c.write(message{Type: typePong})
+		case typeStatus:
+			if m.Status != nil && s.OnStatus != nil {
+				s.OnStatus(rig.ID, m.Status.Clean())
+			}
 		}
 	}
 }

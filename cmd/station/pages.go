@@ -50,6 +50,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"npub": npub, 
 <a href="/jams" title="Jams"{{if eq (printf "%v" .Page) "jams"}} aria-current="page"{{end}}>{{template "icon-jams"}}<span class="label">Jams</span></a>{{end}}
 <a href="/devices" title="Devices"{{if eq (printf "%v" .Page) "index"}} aria-current="page"{{end}}>{{template "icon-devices"}}<span class="label">Devices</span></a>
 <a href="/records" title="Records"{{if eq (printf "%v" .Page) "records"}} aria-current="page"{{end}}>{{template "icon-records"}}<span class="label">Records</span></a>
+{{if .Principal.Admin}}<a href="/on-air" title="On air: the health of every rig"{{if eq (printf "%v" .Page) "on-air"}} aria-current="page"{{end}}>{{template "icon-onair"}}<span class="label">On air</span></a>{{end}}
 {{if .Principal.Admin}}<a href="/settings" title="Settings"{{if eq (printf "%v" .Page) "settings"}} aria-current="page"{{end}}>{{template "icon-settings"}}<span class="label">Settings</span></a>{{end}}
 </nav>
 <details class="account"><summary title="{{.Principal.Subject}}"><span class="avatar" aria-hidden="true">{{initial .Principal.Subject}}</span><span class="label">{{.Principal.Subject}}</span></summary>
@@ -64,6 +65,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"npub": npub, 
 {{define "icon-devices"}}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{{end}}
 {{define "icon-records"}}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="2" fill="none"/></svg>{{end}}
 {{define "icon-settings"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
+{{define "icon-onair"}}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>{{end}}
 {{define "icon-panel"}}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/></svg>{{end}}
 {{define "icon-menu"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{{end}}
 {{define "icon-close"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{{end}}
@@ -129,6 +131,19 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"npub": npub, 
 <div class="card"><ul class="codes">{{range .Codes}}<li>{{.}}</li>{{end}}</ul>
 <a class="btn primary" href="{{.Next}}">I have kept them</a></div></main>
 {{template "foot" .}}{{end}}
+
+{{define "on-air"}}{{template "head" (dict "Title" "On air" "Name" .Name "Named" .Named)}}{{template "header" .}}
+<main class="wrap onair"><p class="lead">On air: the health of every rig, live. {{template "help" "on-air"}}</p>
+<div class="helptext" id="help-on-air" hidden>
+<p>Every host enrolled here and its devices, updated as they change; no need to reload. Problems come first.</p>
+<p><b>On air.</b> The device works. <b>Asleep</b> means it works but its screen or bus is asleep. <b>Dead air</b> means the host is up but the device isn't usable, for example a phone that has dropped off USB; the line under it says why and since when. <b>No report</b> means the host is online but hasn't reported for 30 seconds, usually an older Roadie that doesn't report yet. <b>Off air</b> means the host's tunnel to the station is down.</p>
+<p><b>Checks and counts</b> are the host's own: what works right now, and how many times something happened today on the host's clock. <b>Host</b> shows its temperature, whether it is throttling, how long it has been up, and its software.</p>
+</div>
+<p class="onair-summary" id="onairSummary" aria-live="polite"><span class="muted">Connecting…</span></p>
+<div id="onairRigs"></div>
+<noscript><p class="msg">This page needs JavaScript; <a href="/v1/on-air">/v1/on-air</a> has the same picture as JSON.</p></noscript>
+<script src="/viewer/on-air.js" defer></script>
+</main>{{template "foot" .}}{{end}}
 
 {{define "index"}}{{template "head" (dict "Title" "Devices" "Name" .Name "Named" .Named)}}{{template "header" .}}
 <main class="wrap"><p class="lead">Drive a device, or just watch. {{template "help" "devices"}}</p>

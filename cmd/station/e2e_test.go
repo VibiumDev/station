@@ -125,6 +125,7 @@ func newFullStation(t *testing.T) *fullStation {
 	s := &server{cfg: cfg, dir: dir, db: db, key: key, auth: a, holds: mgr, tunnel: ts, relay: rl, mode: "test", publicURL: "https://st.example",
 		enroll: &enroll.Handler{Key: key, Name: cfg.Name, TunnelURL: "wss://st.example/v1/tunnel", Devices: db, Events: db, Codes: db, Audit: db},
 		signal: &signal.Handler{Relay: rl, Devices: db}}
+	ts.OnStatus = s.onair.set
 	blobDir := filepath.Join(dir, "blobs")
 	s.records = &records.Store{Blobs: blob.Disk{Dir: blobDir}, Index: db, Events: db, Holds: db, Devices: db, Signer: records.Key(key),
 		HoldsOf: db.HoldsOf, BaseURL: s.publicURL, UnpackDir: filepath.Join(blobDir, "unpacked"), MaxFile: 1 << 20, MaxTotal: 8 << 20, MaxAge: 24 * time.Hour, Audit: db}
@@ -403,6 +404,8 @@ func (f *fullStation) rows() []row {
 		{"GET", "/settings", "/settings", "", ruleManage, false, false},
 		{"GET", "/settings/ai", "/settings/ai", "", ruleManage, false, false},
 		{"GET", "/settings/rigs", "/settings/rigs", "", ruleManage, false, false},
+		{"GET", "/on-air", "/on-air", "", ruleManage, false, false},
+		{"GET", "/v1/on-air", "/v1/on-air", "", ruleManage, false, false},
 		{"GET", "/settings/access", "/settings/access", "", ruleManage, false, false},
 		{"POST", "/settings/name", "/settings/name", "name=x", ruleManage, false, false},
 		{"POST", "/settings/tokens", "/settings/tokens", "name=t&level=watch", ruleManage, false, false},
@@ -491,6 +494,8 @@ var skipped = map[string]bool{
 	"GET /login": true, "POST /login": true, "GET /login/code": true, "POST /login/code": true, "POST /logout": true,
 	"GET /setup/{token}": true, "POST /setup/{token}": true, "GET /account/setup": true, "POST /account/setup": true, "POST /account/setup/cancel": true,
 	"PUT /upload": true,
+	// A plain redirect, and a stream that never ends: onair_test.go.
+	"GET /onair": true, "GET /v1/on-air/events": true,
 }
 
 func (f *fullStation) do(c caller, method, path, body string, csrf bool) *httptest.ResponseRecorder {

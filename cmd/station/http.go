@@ -51,6 +51,7 @@ type server struct {
 	records    *records.Store
 	recordsDir string
 	jams       *jams
+	onair      onAir // the rigs' last reports, for On air
 	turnInfo   string
 	publicURL  string
 	mode       string
@@ -195,6 +196,10 @@ func (s *server) handler() http.Handler {
 	mux.Handle("GET /settings", s.page(station.ActionManage, s.settingsPage))
 	mux.Handle("GET /settings/ai", s.page(station.ActionManage, s.settingsPage))
 	mux.Handle("GET /settings/rigs", s.page(station.ActionManage, s.settingsPage))
+	mux.Handle("GET /on-air", s.page(station.ActionManage, s.onAirPage))
+	mux.Handle("GET /onair", http.RedirectHandler("/on-air", http.StatusMovedPermanently))
+	mux.Handle("GET /v1/on-air", s.api(station.ActionManage, s.onAirJSON))
+	mux.Handle("GET /v1/on-air/events", s.api(station.ActionManage, s.onAirEvents))
 	mux.Handle("GET /settings/access", s.page(station.ActionManage, s.settingsPage))
 	mux.Handle("POST /settings/name", s.page(station.ActionManage, s.setName))
 	mux.Handle("POST /settings/tokens", s.page(station.ActionManage, s.createToken))

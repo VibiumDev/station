@@ -490,3 +490,27 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .qr { display: block; width: 200px; height: 200px; margin: 0 auto 14px; border-radius: 10px; }
 .secret.spaced { display: inline-block; font-size: 14px; padding: 6px 10px; margin: 6px 0 0; word-break: normal; letter-spacing: 0.02em; }
 .codes { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; font: 500 17px/1.6 var(--mono); }
+
+/* On air: every rig and device, live. */
+.onair-summary { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 4px; }
+.onair .state { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line-card); font: 600 12.5px/1.5 var(--sans); white-space: nowrap; }
+.onair .state.on-air { color: var(--success-text); border-color: var(--success); }
+.onair .state.asleep { color: var(--text-muted); }
+.onair .state.no-report { color: var(--text-2); border-style: dashed; }
+.onair .state.dead-air { color: var(--error-text); background: var(--error-bg); border-color: var(--error-text); }
+.onair .state.off-air { color: var(--on-accent); background: var(--error-text); border-color: var(--error-text); }
+.onair-rig { padding: 16px 20px; margin: 12px 0; }
+.onair-rig.offline { border-color: var(--error-text); }
+.onair-rig .righead { display: flex; align-items: baseline; gap: 10px; }
+.onair-rig .righead h3 { margin: 0; }
+.onair-rig .hostline { margin: 4px 0 8px; font: 13px var(--mono); color: var(--text-muted); }
+.onair-rig .hostline.warn { color: var(--error-text); }
+.onair-dev { border-top: 1px solid var(--line); padding: 8px 0 4px; }
+.onair-dev .devhead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.onair-dev .devname { font-weight: 600; }
+.onair-dev .held, .onair-dev .ago { color: var(--text-muted); font-size: 13px; }
+.onair-dev .note { margin: 4px 0 0; color: var(--text-2); }
+.onair-dev .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.onair-dev .chip { padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line-card); font: 12.5px/1.5 var(--sans); color: var(--text-2); }
+.onair-dev .chip.bad { color: var(--error-text); border-color: var(--error-text); }
+.onair-dev .today { font: 12.5px var(--mono); color: var(--text-muted); }

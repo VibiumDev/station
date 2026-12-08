@@ -289,3 +289,44 @@ func TestClientRefusesWrongStation(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestStatus(t *testing.T) {
+	h := newHarness(t)
+	got := make(chan station.RigStatus, 1)
+	h.server.OnStatus = func(rigID string, st station.RigStatus) {
+		if rigID == "rig_1" {
+			got <- st
+		}
+	}
+	c := h.client(t, http.NotFoundHandler())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+	waitOnline(t, h, true)
+
+	long := strings.Repeat("x", 500)
+	if err := c.SendStatus(station.RigStatus{Version: "1.2.3", Host: station.HostStatus{TempC: 51.5},
+		Devices: []station.DeviceStatus{
+			{Name: "phone", State: station.DeviceDeadAir, Note: long, Checks: []station.StatusCheck{{Name: "USB", OK: false}}},
+			{Name: "other", State: "exploding"},
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case st := <-got:
+		if st.Version != "1.2.3" || st.Host.TempC != 51.5 {
+			t.Errorf("report: %+v", st)
+		}
+		if len(st.Devices) != 1 || st.Devices[0].Name != "phone" || st.Devices[0].State != station.DeviceDeadAir {
+			t.Fatalf("devices: %+v", st.Devices)
+		}
+		if len(st.Devices[0].Note) != 200 {
+			t.Errorf("a 500-character note kept %d", len(st.Devices[0].Note))
+		}
+		if len(st.Devices[0].Checks) != 1 || st.Devices[0].Checks[0].OK {
+			t.Errorf("checks: %+v", st.Devices[0].Checks)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("status not delivered")
+	}
+}

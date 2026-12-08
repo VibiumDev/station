@@ -18,6 +18,8 @@ import (
 	"fiatjaf.com/nostr"
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
+
+	"github.com/VibiumDev/station"
 )
 
 // Client is the rig's side: it keeps one tunnel to the station up,
@@ -103,6 +105,11 @@ func (c *Client) send(m message) error {
 	c.control.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	_, err = c.control.Write(append(data, '\n'))
 	return err
+}
+
+// SendStatus sends the rig's report on itself, if the tunnel is up.
+func (c *Client) SendStatus(st station.RigStatus) error {
+	return c.send(message{Type: typeStatus, Status: &st})
 }
 
 // Reannounce sends the announcement again, after the devices changed.

@@ -31,6 +31,7 @@ type Rig struct {
 	mu      sync.Mutex
 	clients map[string]*tunnel.Client // by station npub
 	online  map[string]string         // by station npub: the rig id, while connected
+	status  *station.RigStatus        // the last report, sent again on each connect
 }
 
 func (r *Rig) logf(format string, args ...any) {
@@ -88,7 +89,12 @@ func (r *Rig) Run(ctx context.Context) {
 				} else {
 					delete(r.online, entry.Npub)
 				}
+				st := r.status
+				c := r.clients[entry.Npub]
 				r.mu.Unlock()
+				if up && st != nil && c != nil {
+					go c.SendStatus(*st)
+				}
 			},
 		}
 		r.clients[e.Npub] = c
@@ -110,6 +116,24 @@ func (r *Rig) Online() []string {
 		}
 	}
 	return names
+}
+
+// SetStatus reports the rig and its devices to every station it is
+// connected to, and to each one again when it reconnects. Devices are
+// named as in their ids; each station knows the rig by its own id.
+func (r *Rig) SetStatus(st station.RigStatus) {
+	r.mu.Lock()
+	r.status = &st
+	clients := make([]*tunnel.Client, 0, len(r.clients))
+	for npub, c := range r.clients {
+		if _, up := r.online[npub]; up {
+			clients = append(clients, c)
+		}
+	}
+	r.mu.Unlock()
+	for _, c := range clients {
+		c.SendStatus(st)
+	}
 }
 
 // Reannounce tells every station the devices changed.

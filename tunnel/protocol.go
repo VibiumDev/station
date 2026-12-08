@@ -2,7 +2,7 @@
 // WebSocket at /v1/tunnel, opened by the rig, authenticated by signing the
 // station's challenge, then multiplexed with yamux. The station opens
 // streams to reach the rig's HTTP handlers; the rig opens one control
-// stream for announcements, revocations and pings. The station never
+// stream for announcements, status reports, revocations and pings. The station never
 // dials a rig.
 package tunnel
 
@@ -15,19 +15,21 @@ import (
 
 	"fiatjaf.com/nostr"
 
+	"github.com/VibiumDev/station"
 	"github.com/VibiumDev/station/token"
 )
 
 // Messages on the WebSocket before yamux starts, and on the control stream
 // after, are JSON objects with a "type".
 type message struct {
-	Type    string        `json:"type"`
-	Nonce   string        `json:"nonce,omitempty"`   // challenge
-	Station string        `json:"station,omitempty"` // challenge: the station's public key, hex
-	Rig     string        `json:"rig,omitempty"`     // welcome: the rig id
-	Event   *nostr.Event  `json:"event,omitempty"`   // hello, revoke
-	Events  []nostr.Event `json:"events,omitempty"`  // announce
-	Error   string        `json:"error,omitempty"`
+	Type    string             `json:"type"`
+	Nonce   string             `json:"nonce,omitempty"`   // challenge
+	Station string             `json:"station,omitempty"` // challenge: the station's public key, hex
+	Rig     string             `json:"rig,omitempty"`     // welcome: the rig id
+	Event   *nostr.Event       `json:"event,omitempty"`   // hello, revoke
+	Events  []nostr.Event      `json:"events,omitempty"`  // announce
+	Status  *station.RigStatus `json:"status,omitempty"`  // status
+	Error   string             `json:"error,omitempty"`
 }
 
 const (
@@ -39,6 +41,7 @@ const (
 	typeRevoke    = "revoke"
 	typePing      = "ping"
 	typePong      = "pong"
+	typeStatus    = "status" // the rig's own report, for the On air page
 )
 
 // helloSkew is how far the hello's timestamp may be from the station's
