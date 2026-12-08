@@ -514,3 +514,4 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .onair-dev .chip { padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line-card); font: 12.5px/1.5 var(--sans); color: var(--text-2); }
 .onair-dev .chip.bad { color: var(--error-text); border-color: var(--error-text); }
 .onair-dev .today { font: 12.5px var(--mono); color: var(--text-muted); }
+.onair-rig .righead .sub { font: 13px var(--mono); color: var(--text-muted); }
