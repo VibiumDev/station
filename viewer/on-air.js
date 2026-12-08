@@ -70,7 +70,22 @@
     var w = el('span', 'why' + (d.state === 'dead_air' || d.state === 'off_air' ? '' : ' calm'), why);
     if (why && d.since) w.appendChild(since(d.since, ' · ', ''));
     s.appendChild(w);
-    if (d.holder) s.appendChild(el('span', 'inuse', 'in use'));
+    if (d.checks && d.checks.length) {
+      var row = el('span', 'checks');
+      d.checks.forEach(function (c) {
+        var chip = el('span', 'chk' + (c.ok ? ' ok' : ' bad'));
+        chip.appendChild(document.createTextNode(c.name + ' '));
+        chip.appendChild(el('b', null, c.ok ? '✓' : '✕'));
+        if (c.detail) chip.title = c.name + ': ' + c.detail;
+        row.appendChild(chip);
+      });
+      s.appendChild(row);
+    }
+    var drops = (d.counts || []).filter(function (c) { return c.name === 'USB drops'; })[0];
+    if (drops) {
+      s.appendChild(el('span', 'today' + (drops.n ? ' some' : ''), drops.n ? 'today: ' + drops.n + (drops.n === 1 ? ' drop' : ' drops') : 'no drops today'));
+    }
+    if (d.holder) s.appendChild(el('span', 'inuse', 'in use · ' + d.holder));
     t.appendChild(s);
 
     var more = el('div', 'more');
