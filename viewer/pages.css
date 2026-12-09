@@ -528,3 +528,16 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .onair-tile .last { font: 12.5px var(--sans); color: var(--text-muted); }
 .onair-tile .last.recent { color: var(--text-2); font-weight: 600; }
 .onair-tile .inuse { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onair-window { display: inline-flex; }
+.onair-window .btn { border-radius: 0; }
+.onair-window .btn:first-child { border-radius: 8px 0 0 8px; }
+.onair-window .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.onair-window .btn[aria-pressed="true"], #onairToggle[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+.onair-tile .charts { margin: 8px 0; }
+.onair-tile .spark { margin: 6px 0; }
+.onair-tile .sparkhead { display: flex; justify-content: space-between; font: 12px/1.4 var(--sans); color: var(--text-2); }
+.onair-tile .sparkhead .sval { font: 600 12px var(--mono); color: var(--text); }
+.onair-tile .spark svg { display: block; width: 100%; height: 30px; background: var(--surface-2); border-radius: 4px; }
+.onair-tile .spark .sline { stroke: var(--accent); stroke-width: 1.5; }
+.onair-tile .spark .sissue { stroke: var(--error-text); stroke-width: 1.5; }
+.onair-tile .sissues { font-size: 12px; color: var(--error-text); margin: 4px 0; }

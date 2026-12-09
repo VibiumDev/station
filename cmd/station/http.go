@@ -35,27 +35,28 @@ type server struct {
 	sherpa *sherpaRunner // the station's own sherpa-onnx, found or not
 	// codeText is the text of the enrollment codes this run made, by
 	// their hash, for Settings to show while they are open.
-	codeMu     sync.Mutex
-	codeText   map[string]string
-	cfg        *Config
-	dir        string
-	db         *sqlite.DB
-	key        nostr.SecretKey
-	auth       *auth
-	holds      *hold.Manager
-	tunnel     *tunnel.Server
-	enroll     *enroll.Handler
-	signal     *signal.Handler
-	relay      *relay.Relay
-	turn       *turn.Server // nil when off
-	records    *records.Store
-	recordsDir string
-	jams       *jams
-	onair      onAir // the rigs' last reports, for On air
-	turnInfo   string
-	publicURL  string
-	mode       string
-	mdns       bool
+	codeMu       sync.Mutex
+	codeText     map[string]string
+	cfg          *Config
+	dir          string
+	db           *sqlite.DB
+	key          nostr.SecretKey
+	auth         *auth
+	holds        *hold.Manager
+	tunnel       *tunnel.Server
+	enroll       *enroll.Handler
+	signal       *signal.Handler
+	relay        *relay.Relay
+	turn         *turn.Server // nil when off
+	records      *records.Store
+	recordsDir   string
+	jams         *jams
+	onair        onAir        // the rigs' last reports, for On air
+	onairHistory onAirHistory // their numbers over time, for its charts
+	turnInfo     string
+	publicURL    string
+	mode         string
+	mdns         bool
 	// The name may change from the Settings page while the station runs.
 	nameMu   sync.RWMutex
 	mdnsStop func() // the LAN advertisement, to redo under a new name
@@ -200,6 +201,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("GET /onair", http.RedirectHandler("/on-air", http.StatusMovedPermanently))
 	mux.Handle("GET /v1/on-air", s.api(station.ActionManage, s.onAirJSON))
 	mux.Handle("GET /v1/on-air/events", s.api(station.ActionManage, s.onAirEvents))
+	mux.Handle("GET /v1/on-air/history", s.api(station.ActionManage, s.onAirHistoryJSON))
 	mux.Handle("GET /settings/access", s.page(station.ActionManage, s.settingsPage))
 	mux.Handle("POST /settings/name", s.page(station.ActionManage, s.setName))
 	mux.Handle("POST /settings/tokens", s.page(station.ActionManage, s.createToken))

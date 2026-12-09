@@ -133,7 +133,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"npub": npub, 
 {{template "foot" .}}{{end}}
 
 {{define "on-air"}}{{template "head" (dict "Title" "On air" "Name" .Name "Named" .Named)}}{{template "header" .}}
-<main class="wrap onair"><div class="onair-top"><h1 class="onair-title">On air</h1>{{template "help" "on-air"}}<p class="onair-summary" id="onairSummary" aria-live="polite"><span class="muted">Connecting…</span></p><button class="btn small" type="button" id="onairToggle" aria-pressed="false">Expand all</button></div>
+<main class="wrap onair"><div class="onair-top"><h1 class="onair-title">On air</h1>{{template "help" "on-air"}}<p class="onair-summary" id="onairSummary" aria-live="polite"><span class="muted">Connecting…</span></p><span class="onair-window" role="group" aria-label="Chart window"><button class="btn small" type="button" data-window="1h" aria-pressed="true">1h</button><button class="btn small" type="button" data-window="24h" aria-pressed="false">24h</button></span><button class="btn small" type="button" id="onairToggle" aria-pressed="false">Expand all</button></div>
 <div class="helptext" id="help-on-air" hidden>
 <p>Every device on every host enrolled here, live: no need to reload. Problems come first.</p>
 <p><b>✓ On air</b>: working. <b>✕ Dead air</b>: the host is up but the device isn't usable, with the reason under it. <b>☾ Asleep</b>: working, asleep. <b>? No report</b>: the host is online but hasn't reported for 30 seconds, usually an older Roadie. <b>Off air</b>: the host is offline. Click a tile for its checks, today's counts and the host.</p>

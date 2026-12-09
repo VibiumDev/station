@@ -124,6 +124,7 @@ func (s *server) serveSession(w http.ResponseWriter, r *http.Request, p station.
 		return
 	}
 	defer rig.CloseNow()
+	defer s.relay.OpenBiDi(rigID)()
 	rig.SetReadLimit(16 << 20)
 
 	// The hold's end closes both sides.

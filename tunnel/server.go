@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"fiatjaf.com/nostr"
@@ -50,6 +51,46 @@ type conn struct {
 	done    chan struct{}
 
 	record bool // the rig records every hold from this station, by its last announcement
+
+	// For On air: bytes over the tunnel, and the round trip of the
+	// station's own pings.
+	traffic  *countingConn
+	pingSent atomic.Int64 // unix nanoseconds of the ping awaiting its pong; 0 none
+	rtt      atomic.Int64 // nanoseconds, the last round trip; 0 not yet
+}
+
+// pingEvery is how often the station pings each rig to time the round trip.
+const pingEvery = 5 * time.Second
+
+// countingConn counts the bytes a connection carries.
+type countingConn struct {
+	net.Conn
+	in, out atomic.Uint64
+}
+
+func (c *countingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.in.Add(uint64(n))
+	return n, err
+}
+
+func (c *countingConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	c.out.Add(uint64(n))
+	return n, err
+}
+
+// Stats is a rig's tunnel as the station measures it: bytes received from
+// and sent to the rig since the tunnel came up, and the last ping's round
+// trip (0 before the first). ok is false when the rig is offline.
+func (s *Server) Stats(rigID string) (in, out uint64, rtt time.Duration, ok bool) {
+	s.mu.Lock()
+	c := s.rigs[rigID]
+	s.mu.Unlock()
+	if c == nil {
+		return 0, 0, 0, false
+	}
+	return c.traffic.in.Load(), c.traffic.out.Load(), time.Duration(c.rtt.Load()), true
 }
 
 func (s *Server) logf(format string, args ...any) {
@@ -138,6 +179,27 @@ func (c *conn) write(m message) error {
 	return err
 }
 
+// pinger pings the rig every pingEvery until the tunnel closes; the pong
+// times the round trip. A ping still unanswered isn't sent again.
+func (c *conn) pinger() {
+	t := time.NewTicker(pingEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-t.C:
+			if c.pingSent.CompareAndSwap(0, time.Now().UnixNano()) {
+				if c.write(message{Type: typePing}) != nil {
+					c.pingSent.Store(0)
+				}
+			} else if sent := c.pingSent.Load(); time.Since(time.Unix(0, sent)) > time.Minute {
+				c.pingSent.Store(0) // lost: try again
+			}
+		}
+	}
+}
+
 // Revoke pushes a signed revocation to the rig.
 func (s *Server) Revoke(rigID string, ev nostr.Event) error {
 	return s.send(rigID, message{Type: typeRevoke, Event: &ev})
@@ -192,8 +254,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cfg.EnableKeepAlive = true
 	cfg.KeepAliveInterval = 20 * time.Second
 	cfg.ConnectionWriteTimeout = 15 * time.Second
-	nc := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
-	session, err := yamux.Server(nc, cfg)
+	traffic := &countingConn{Conn: websocket.NetConn(context.Background(), ws, websocket.MessageBinary)}
+	session, err := yamux.Server(traffic, cfg)
 	if err != nil {
 		return
 	}
@@ -205,7 +267,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	c := &conn{rigID: rig.ID, key: key, session: session, ws: ws, control: control, done: make(chan struct{})}
+	c := &conn{rigID: rig.ID, key: key, session: session, ws: ws, control: control, done: make(chan struct{}), traffic: traffic}
+	go c.pinger()
 
 	s.mu.Lock()
 	if s.rigs == nil {
@@ -249,6 +312,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case typePing:
 			c.write(message{Type: typePong})
+		case typePong:
+			if sent := c.pingSent.Swap(0); sent != 0 {
+				c.rtt.Store(time.Now().UnixNano() - sent)
+			}
 		case typeStatus:
 			if m.Status != nil && s.OnStatus != nil {
 				s.OnStatus(rig.ID, m.Status.Clean())

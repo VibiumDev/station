@@ -28,9 +28,31 @@
       var tiles = grid.querySelectorAll('details.onair-tile');
       for (var i = 0; i < tiles.length; i++) tiles[i].open = all;
       showToggle();
+      if (all) refreshCharts(false);
     });
   }
   showToggle();
+
+  // Charts: an opened tile shows its rig's numbers over the last hour or
+  // day, fetched from /v1/on-air/history and kept here between redraws.
+  var win = '1h';
+  try { win = localStorage.getItem('onair-window') === '24h' ? '24h' : '1h'; } catch (e) { /* private mode */ }
+  var hist = {};    // rig id -> the last answer for win
+  var fetched = {}; // rig id -> when
+  var winBtns = document.querySelectorAll('.onair-window button');
+  function showWin() {
+    for (var i = 0; i < winBtns.length; i++) winBtns[i].setAttribute('aria-pressed', String(winBtns[i].dataset.window === win));
+  }
+  for (var wi = 0; wi < winBtns.length; wi++) {
+    winBtns[wi].addEventListener('click', function () {
+      win = this.dataset.window;
+      try { localStorage.setItem('onair-window', win); } catch (e) { /* private mode */ }
+      hist = {}; fetched = {};
+      showWin();
+      refreshCharts(true);
+    });
+  }
+  showWin();
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -115,6 +137,11 @@
 
     var more = el('div', 'more');
     if (d.note) more.appendChild(el('p', null, d.note));
+    var charts = el('div', 'charts');
+    charts.dataset.rig = rig.id;
+    more.appendChild(charts);
+    if (hist[rig.id]) drawCharts(charts, hist[rig.id]);
+    t.addEventListener('toggle', function () { if (t.open) refreshCharts(false); });
     var today = (d.counts || []).filter(function (c) { return c.n > 0; });
     more.appendChild(el('p', null, today.length ? 'Today: ' + today.map(function (c) { return c.name + ' ' + c.n; }).join(', ') : 'Nothing today.'));
     if (d.holder) {
@@ -140,6 +167,95 @@
     return t;
   }
 
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svg(tag, attrs) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  function fmt(v) {
+    if (v == null) return '–';
+    return Math.abs(v) >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
+  }
+
+  // One sparkline: the metric's name and latest value, then its line over
+  // the window, with the rig's issues as red ticks along the bottom.
+  function sparkline(m, h) {
+    var W = 200, H = 30;
+    var box = el('div', 'spark');
+    var vals = m.values || [];
+    var last = null, lo = Infinity, hi = -Infinity;
+    vals.forEach(function (v) {
+      if (v == null) return;
+      last = v; lo = Math.min(lo, v); hi = Math.max(hi, v);
+    });
+    var head = el('div', 'sparkhead');
+    head.appendChild(el('span', 'sname', m.name));
+    head.appendChild(el('span', 'sval', fmt(last) + (m.unit ? ' ' + m.unit : '')));
+    box.appendChild(head);
+    var s = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', 'aria-hidden': 'true'});
+    if (lo === Infinity) {
+      box.appendChild(s);
+      return box;
+    }
+    if (lo > 0 && /KB\/s|\/min|sessions/.test(m.unit + ' ' + m.name)) lo = 0; // rates from zero
+    var span = hi - lo || 1;
+    var n = vals.length, d = '', pen = false;
+    vals.forEach(function (v, i) {
+      if (v == null) { pen = false; return; }
+      var x = n > 1 ? (i / (n - 1)) * W : W / 2, y = H - 2 - ((v - lo) / span) * (H - 4);
+      d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      pen = true;
+    });
+    s.appendChild(svg('path', {d: d, class: 'sline', fill: 'none', 'vector-effect': 'non-scaling-stroke'}));
+    var total = n * h.step_s;
+    (h.issues || []).forEach(function (t) {
+      var x = ((t - h.start) / total) * W;
+      if (x >= 0 && x <= W) s.appendChild(svg('line', {x1: x, x2: x, y1: H - 6, y2: H, class: 'sissue', 'vector-effect': 'non-scaling-stroke'}));
+    });
+    box.appendChild(s);
+    box.title = m.name + ': ' + fmt(lo) + '–' + fmt(hi) + (m.unit ? ' ' + m.unit : '') + ' over the last ' + (h.window === '24h' ? 'day' : 'hour');
+    return box;
+  }
+
+  function drawCharts(into, h) {
+    into.textContent = '';
+    var ms = (h.metrics || []).filter(function (m) { return (m.values || []).some(function (v) { return v != null; }); });
+    if (!ms.length) {
+      into.appendChild(el('p', 'muted', 'No numbers yet: charts fill in as the rig reports.'));
+      return;
+    }
+    ms.forEach(function (m) { into.appendChild(sparkline(m, h)); });
+    if (h.issues && h.issues.length) into.appendChild(el('p', 'sissues', h.issues.length + (h.issues.length === 1 ? ' issue' : ' issues') + ' in this window (red ticks)'));
+  }
+
+  // Fetch the charts of every opened tile's rig, at most every 15 s for the
+  // hour and every minute for the day, unless forced.
+  function refreshCharts(force) {
+    var tiles = grid.querySelectorAll('details.onair-tile[open] .charts');
+    var seen = {};
+    for (var i = 0; i < tiles.length; i++) {
+      var id = tiles[i].dataset.rig;
+      if (seen[id]) continue;
+      seen[id] = true;
+      var age = Date.now() - (fetched[id] || 0);
+      if (!force && age < (win === '24h' ? 60e3 : 15e3)) continue;
+      fetched[id] = Date.now();
+      (function (id, w) {
+        fetch('/v1/on-air/history?rig=' + encodeURIComponent(id) + '&window=' + w, {credentials: 'same-origin'})
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (h) {
+            if (!h || w !== win) return;
+            hist[id] = h;
+            var boxes = grid.querySelectorAll('.charts');
+            for (var j = 0; j < boxes.length; j++) if (boxes[j].dataset.rig === id) drawCharts(boxes[j], h);
+          })
+          .catch(function () { /* next round */ });
+      })(id, win);
+    }
+  }
+  setInterval(function () { refreshCharts(false); }, 5000);
+
   function render(v) {
     var c = v.counts || {};
     var good = c.on_air || 0, bad = (c.dead_air || 0) + (c.off_air || 0), other = (c.asleep || 0) + (c.no_report || 0);
@@ -160,6 +276,7 @@
     if (!grid.children.length) grid.appendChild(el('p', 'muted', 'No devices yet.'));
     document.title = (bad ? '(' + bad + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
     tick();
+    refreshCharts(false);
   }
 
   var es = new EventSource('/v1/on-air/events');

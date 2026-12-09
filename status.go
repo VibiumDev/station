@@ -10,6 +10,16 @@ type RigStatus struct {
 	Version string         `json:"version,omitempty"` // the rig software's version
 	Host    HostStatus     `json:"host"`
 	Devices []DeviceStatus `json:"devices"`
+	// Metrics are numbers the rig wants charted over time on On air, such
+	// as its CPU load or frame rate, in display order.
+	Metrics []StatusMetric `json:"metrics,omitempty"`
+}
+
+// StatusMetric is one number at the time of the report.
+type StatusMetric struct {
+	Name  string  `json:"name"`
+	Value float64 `json:"value"`
+	Unit  string  `json:"unit,omitempty"`
 }
 
 // HostStatus is the machine the rig runs on.
@@ -94,6 +104,12 @@ func (s RigStatus) Clean() RigStatus {
 		devs = append(devs, d)
 	}
 	s.Devices = devs
+	if len(s.Metrics) > maxStatusItems {
+		s.Metrics = s.Metrics[:maxStatusItems]
+	}
+	for i := range s.Metrics {
+		s.Metrics[i].Name, s.Metrics[i].Unit = clip(s.Metrics[i].Name), clip(s.Metrics[i].Unit)
+	}
 	return s
 }
 

@@ -545,6 +545,7 @@ func serve(args []string) int {
 			}},
 	}
 	ts.OnStatus = s.onair.set
+	go s.runOnAirHistory(context.Background())
 	// The Record Store: files by hash on disk, indexed in the database,
 	// uploads signed by the station key on the account's behalf.
 	maxFile, err := parseSize(*recordsMaxFile)

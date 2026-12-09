@@ -26,6 +26,46 @@ type Relay struct {
 
 	mu   sync.Mutex
 	open map[string]map[*tracked]struct{} // relayed connections by hold id
+
+	smu   sync.Mutex
+	stats map[string]*RigStats // by rig id, for On air
+}
+
+// RigStats counts what the relay carried to one rig.
+type RigStats struct {
+	Calls uint64 // requests relayed, WebSockets included, since the station started
+	BiDi  int    // WebDriver BiDi sockets (the rig's /session) open now
+}
+
+// Stats is what the relay has carried to a rig.
+func (rl *Relay) Stats(rigID string) RigStats {
+	rl.smu.Lock()
+	defer rl.smu.Unlock()
+	if st := rl.stats[rigID]; st != nil {
+		return *st
+	}
+	return RigStats{}
+}
+
+// OpenBiDi counts a BiDi socket to a rig that the station opened itself
+// rather than relayed (the /session entry point) until done is called.
+func (rl *Relay) OpenBiDi(rigID string) (done func()) {
+	rl.count(rigID, func(st *RigStats) { st.Calls++; st.BiDi++ })
+	return func() { rl.count(rigID, func(st *RigStats) { st.BiDi-- }) }
+}
+
+func (rl *Relay) count(rigID string, f func(*RigStats)) {
+	rl.smu.Lock()
+	defer rl.smu.Unlock()
+	if rl.stats == nil {
+		rl.stats = map[string]*RigStats{}
+	}
+	st := rl.stats[rigID]
+	if st == nil {
+		st = &RigStats{}
+		rl.stats[rigID] = st
+	}
+	f(st)
 }
 
 // tracked is one relayed connection on a hold: its context, cancelled to
@@ -145,6 +185,11 @@ func (rl *Relay) Serve(w http.ResponseWriter, r *http.Request, rigID, path strin
 	if !rl.Tunnel.IsOnline(rigID) {
 		http.Error(w, "the rig is offline", http.StatusBadGateway)
 		return
+	}
+	rl.count(rigID, func(st *RigStats) { st.Calls++ })
+	if path == "/session" && IsWebSocket(r) {
+		rl.count(rigID, func(st *RigStats) { st.BiDi++ })
+		defer rl.count(rigID, func(st *RigStats) { st.BiDi-- })
 	}
 	target := &url.URL{Scheme: "http", Host: "rig", Path: path, RawQuery: r.URL.RawQuery}
 	proxy := &httputil.ReverseProxy{

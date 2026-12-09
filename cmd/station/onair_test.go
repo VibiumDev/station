@@ -102,3 +102,21 @@ func TestOnAirEvents(t *testing.T) {
 		t.Errorf("/onair: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }
+
+func TestOnAirRing(t *testing.T) {
+	r := newRing(5*time.Second, 4) // 20 s
+	r.put(100, map[string]float64{"a": 1, "b": 2})
+	r.put(105, map[string]float64{"a": 1.26})
+	r.put(115, map[string]float64{"a": 3})
+	start, vals := r.series("a", 117)
+	if start != 100 || len(vals) != 4 || vals[0] != 1.0 || vals[1] != 1.3 || vals[2] != nil || vals[3] != 3.0 {
+		t.Errorf("a from %d: %v", start, vals)
+	}
+	if _, b := r.series("b", 117); b[0] != 2.0 || b[1] != nil {
+		t.Errorf("b: %v (a sample without b must not keep b's old value)", b)
+	}
+	r.put(120, map[string]float64{"a": 4}) // overwrites the slot of 100
+	if start, vals := r.series("a", 122); start != 105 || vals[3] != 4.0 || vals[0] != 1.3 {
+		t.Errorf("after wrapping, from %d: %v", start, vals)
+	}
+}
