@@ -305,6 +305,17 @@ func TestStatus(t *testing.T) {
 	waitOnline(t, h, true)
 
 	long := strings.Repeat("x", 500)
+	// The station can see the tunnel a moment before the rig's side has
+	// its control stream: wait for the rig to say it's connected.
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		if _, up := c.Connected(); up {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the rig never saw its tunnel up")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if err := c.SendStatus(station.RigStatus{Version: "1.2.3", Host: station.HostStatus{TempC: 51.5},
 		Devices: []station.DeviceStatus{
 			{Name: "phone", State: station.DeviceDeadAir, Note: long, Checks: []station.StatusCheck{{Name: "USB", OK: false}}},
