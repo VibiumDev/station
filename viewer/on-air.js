@@ -88,6 +88,66 @@
   }
   showControls();
 
+  // --- Zoom: the cards only, not the sidebar or the controls. CSS zoom
+  // reflows the grid, so zooming out fits more cards in a row. The point
+  // under the pointer (or the middle of the window) stays where it was.
+  var canvas = document.getElementById('onairCanvas');
+  var zoomLabel = document.getElementById('onairZoomReset');
+  var ZMIN = 0.4, ZMAX = 2;
+  var zoom = 1;
+  try { zoom = Math.min(ZMAX, Math.max(ZMIN, parseFloat(localStorage.getItem('onair-zoom')) || 1)); } catch (e) { /* private mode */ }
+  function setZoom(z, anchorY) {
+    z = Math.round(Math.min(ZMAX, Math.max(ZMIN, z)) * 100) / 100;
+    if (!canvas) return;
+    if (anchorY == null) anchorY = window.innerHeight / 2;
+    var top = canvas.getBoundingClientRect().top + window.scrollY;
+    var at = (window.scrollY + anchorY - top) / zoom; // the content position under the anchor
+    zoom = z;
+    canvas.style.zoom = String(z);
+    if (zoomLabel) zoomLabel.textContent = Math.round(z * 100) + '%';
+    try { localStorage.setItem('onair-zoom', String(z)); } catch (e) { /* private mode */ }
+    if (at > 0) window.scrollTo(window.scrollX, top + at * z - anchorY);
+  }
+  function step(dir, anchorY) { setZoom(zoom * (dir > 0 ? 1.1 : 1 / 1.1), anchorY); }
+  if (canvas) {
+    canvas.style.zoom = String(zoom);
+    if (zoomLabel) zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    var zi = document.getElementById('onairZoomIn'), zo = document.getElementById('onairZoomOut');
+    if (zi) zi.addEventListener('click', function () { step(1); });
+    if (zo) zo.addEventListener('click', function () { step(-1); });
+    if (zoomLabel) zoomLabel.addEventListener('click', function () { setZoom(1); });
+    // Ctrl/⌘ + wheel, and trackpad pinches (which arrive as a wheel with
+    // ctrlKey): zoom the cards, not the browser.
+    document.addEventListener('wheel', function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom(zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002)), e.clientY);
+    }, {passive: false});
+    // Ctrl/⌘ with + − 0 on this page.
+    document.addEventListener('keydown', function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); step(1); }
+      else if (e.key === '-' || e.key === '_') { e.preventDefault(); step(-1); }
+      else if (e.key === '0') { e.preventDefault(); setZoom(1); }
+    });
+    // Two-finger pinch on a touch screen.
+    var pinch = null;
+    function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+    canvas.addEventListener('touchstart', function (e) {
+      if (e.touches.length === 2) pinch = {d: dist(e.touches), z: zoom, y: (e.touches[0].clientY + e.touches[1].clientY) / 2};
+    }, {passive: true});
+    canvas.addEventListener('touchmove', function (e) {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      setZoom(pinch.z * dist(e.touches) / pinch.d, pinch.y);
+    }, {passive: false});
+    canvas.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; });
+    // Safari's own pinch gesture on a Mac trackpad or an iPad.
+    var gz = 1;
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); gz = zoom; });
+    document.addEventListener('gesturechange', function (e) { e.preventDefault(); setZoom(gz * e.scale, e.clientY); });
+  }
+
   // --- The summary strip.
   function kpi(label, value, small, icon, hero) {
     var k = el('div', 'oa-kpi' + (hero ? ' hero' : ''));
