@@ -120,3 +120,32 @@ func TestOnAirRing(t *testing.T) {
 		t.Errorf("after wrapping, from %d: %v", start, vals)
 	}
 }
+
+func TestOnAirWarning(t *testing.T) {
+	now := time.Now()
+	ok := onAirDevice{State: station.DeviceOnAir}
+	if w := onAirWarning(now, ok, station.HostStatus{TempC: 60}, 10*time.Millisecond); w != "" {
+		t.Errorf("a healthy device warned: %q", w)
+	}
+	recent := ok
+	recent.Issue, recent.IssueAt = "dropped off USB", now.Add(-3*time.Minute)
+	if w := onAirWarning(now, recent, station.HostStatus{}, 0); w != "dropped off USB" {
+		t.Errorf("recent issue: %q", w)
+	}
+	recent.IssueAt = now.Add(-warnIssueWithin - time.Second)
+	if w := onAirWarning(now, recent, station.HostStatus{}, 0); w != "" {
+		t.Errorf("an old issue still warns: %q", w)
+	}
+	if w := onAirWarning(now, ok, station.HostStatus{Throttled: "under-voltage now"}, 0); w != "under-voltage now" {
+		t.Errorf("throttling: %q", w)
+	}
+	if w := onAirWarning(now, ok, station.HostStatus{Throttled: "throttled since boot"}, 0); w != "" {
+		t.Errorf("throttling in the past warns: %q", w)
+	}
+	if w := onAirWarning(now, ok, station.HostStatus{TempC: 81}, 0); w != "hot · 81 °C" {
+		t.Errorf("hot: %q", w)
+	}
+	if w := onAirWarning(now, ok, station.HostStatus{}, 1500*time.Millisecond); w != "slow link · 1.5 s" {
+		t.Errorf("slow: %q", w)
+	}
+}

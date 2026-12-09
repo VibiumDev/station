@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -61,6 +62,16 @@ func (o *onAir) get(rigID string) (onAirReport, bool) {
 const (
 	stateOffAir   = "off_air"
 	stateNoReport = "no_report"
+	// stateWarning is a device that works but needs watching: a recent
+	// issue, a hot or throttling host, or a slow link (onAirWarning).
+	stateWarning = "warning"
+)
+
+// When a working device counts as a warning.
+const (
+	warnIssueWithin = 10 * time.Minute
+	warnTempC       = 80
+	warnRTT         = time.Second
 )
 
 func stateRank(s string) int {
@@ -69,12 +80,30 @@ func stateRank(s string) int {
 		return 0
 	case station.DeviceDeadAir:
 		return 1
-	case stateNoReport:
+	case stateWarning:
 		return 2
-	case station.DeviceAsleep:
+	case stateNoReport:
 		return 3
+	case station.DeviceAsleep:
+		return 4
 	}
-	return 4
+	return 5
+}
+
+// onAirWarning says, in a few words, why a working device needs watching,
+// or "" when it doesn't.
+func onAirWarning(now time.Time, d onAirDevice, host station.HostStatus, rtt time.Duration) string {
+	switch {
+	case d.Issue != "" && now.Sub(d.IssueAt) < warnIssueWithin:
+		return d.Issue
+	case strings.Contains(host.Throttled, "now"):
+		return host.Throttled
+	case host.TempC >= warnTempC:
+		return fmt.Sprintf("hot · %.0f °C", host.TempC)
+	case rtt >= warnRTT:
+		return fmt.Sprintf("slow link · %.1f s", rtt.Seconds())
+	}
+	return ""
 }
 
 type onAirView struct {
@@ -90,7 +119,11 @@ type onAirRig struct {
 	Version  string              `json:"version,omitempty"`
 	Host     *station.HostStatus `json:"host,omitempty"`
 	Devices  []onAirDevice       `json:"devices"`
-	worst    int
+	// At a glance, from the last report and the station's own measures.
+	CPU    *float64 `json:"cpu,omitempty"`    // percent, when the rig reports it
+	RTTms  *float64 `json:"rtt_ms,omitempty"` // the last ping's round trip
+	Issues []int64  `json:"issues_24h"`       // unix seconds of the last day's issues
+	worst  int
 }
 
 type onAirDevice struct {
@@ -104,6 +137,7 @@ type onAirDevice struct {
 	Counts  []station.StatusCount `json:"counts,omitempty"`
 	Issue   string                `json:"last_issue,omitempty"`
 	IssueAt time.Time             `json:"last_issue_at,omitzero"`
+	Warning string                `json:"warning,omitempty"` // why it is a warning
 	Holder  string                `json:"holder,omitempty"`
 	Held    time.Time             `json:"held,omitzero"`
 }
@@ -128,7 +162,18 @@ func (s *server) onAirSnapshot(ctx context.Context, now time.Time) (onAirView, e
 			r.Reported, r.Version = rep.at.Truncate(time.Second), rep.status.Version
 			host := rep.status.Host
 			r.Host = &host
+			for _, m := range rep.status.Metrics {
+				if m.Name == "CPU" && current {
+					v := math.Round(m.Value)
+					r.CPU = &v
+				}
+			}
 		}
+		if _, _, rtt, up := s.tunnel.Stats(rg.ID); up && rtt > 0 {
+			v := math.Round(float64(rtt)/float64(time.Millisecond)*10) / 10
+			r.RTTms = &v
+		}
+		r.Issues = s.onairHistory.issuesOf(rg.ID, now)
 		reported := map[string]station.DeviceStatus{}
 		if current {
 			for _, d := range rep.status.Devices {
@@ -146,6 +191,12 @@ func (s *server) onAirSnapshot(ctx context.Context, now time.Time) (onAirView, e
 			default:
 				dv.State, dv.Since, dv.Note, dv.Checks, dv.Counts = ds.State, ds.Since, ds.Note, ds.Checks, ds.Counts
 				dv.Issue, dv.IssueAt = ds.LastIssue, ds.LastIssueAt
+				if dv.State == station.DeviceOnAir {
+					_, _, rtt, _ := s.tunnel.Stats(rg.ID)
+					if w := onAirWarning(now, dv, rep.status.Host, rtt); w != "" {
+						dv.State, dv.Warning = stateWarning, w
+					}
+				}
 			}
 			if l, err := s.db.Current(ctx, d.ID); err == nil {
 				dv.Holder, dv.Held = l.Subject, l.CreatedAt
@@ -209,14 +260,65 @@ func leadingNumber(s string) (uint64, string) {
 	return n, s[i:]
 }
 
-// onAirJSON answers GET /v1/on-air with the picture once.
+// onAirJSON answers GET /v1/on-air (also /on-air.json and /on-air?f=json)
+// with the picture once, plus what an agent reading it needs: when it was
+// taken, and one plain line per device, worst first.
 func (s *server) onAirJSON(w http.ResponseWriter, r *http.Request, p station.Principal) {
-	v, err := s.onAirSnapshot(r.Context(), time.Now())
+	now := time.Now()
+	v, err := s.onAirSnapshot(r.Context(), now)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	apiJSON(w, v)
+	apiJSON(w, struct {
+		At      time.Time `json:"at"`
+		Summary []string  `json:"summary"`
+		onAirView
+		Legend map[string]string `json:"legend"`
+	}{now.Truncate(time.Second), onAirSummary(v, now), v, onAirLegend})
+}
+
+// onAirLegend says what each state means, for whoever reads the JSON.
+var onAirLegend = map[string]string{
+	station.DeviceOnAir:   "working",
+	stateWarning:          "working, but it had an issue in the last 10 minutes, or its host is hot (80 °C or more), throttling, or slow to reach (round trip over 1 s); see warning",
+	station.DeviceDeadAir: "the host is up but the device isn't usable; see note and checks",
+	station.DeviceAsleep:  "working, but the device is asleep",
+	stateNoReport:         "the host is online but hasn't reported for 30 s",
+	stateOffAir:           "the host's tunnel to the station is down",
+}
+
+// onAirSummary is one line per device, worst first, e.g.
+// "pi-a phone: dead air, off USB (not attached) for 12s".
+func onAirSummary(v onAirView, now time.Time) []string {
+	out := []string{}
+	for _, r := range v.Rigs {
+		for _, d := range r.Devices {
+			line := fmt.Sprintf("%s %s: %s", r.Name, d.Name, strings.ReplaceAll(d.State, "_", " "))
+			switch {
+			case d.Warning != "":
+				line += ", " + d.Warning
+			case d.State == station.DeviceDeadAir && d.Note != "":
+				line += ", " + strings.TrimSuffix(d.Note, ".")
+			}
+			if !d.Since.IsZero() && d.State != station.DeviceOnAir {
+				line += fmt.Sprintf(" (since %s)", d.Since.Format(time.RFC3339))
+			}
+			if d.Issue != "" {
+				line += fmt.Sprintf("; last issue %s %s ago", d.Issue, now.Sub(d.IssueAt).Round(time.Second))
+			}
+			if n := len(r.Issues); n == 1 {
+				line += "; 1 issue in 24 h"
+			} else if n > 1 {
+				line += fmt.Sprintf("; %d issues in 24 h", n)
+			}
+			if d.Holder != "" {
+				line += "; in use by " + d.Holder
+			}
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // onAirEvents streams the picture to the page: once at the start, then
@@ -260,5 +362,9 @@ func (s *server) onAirEvents(w http.ResponseWriter, r *http.Request, p station.P
 }
 
 func (s *server) onAirPage(w http.ResponseWriter, r *http.Request, p station.Principal) {
+	if r.URL.Query().Get("f") == "json" {
+		s.onAirJSON(w, r, p)
+		return
+	}
 	s.render(w, "on-air", map[string]any{"Page": "on-air", "Principal": p, "CSRF": s.auth.csrfToken(r), "JamsOn": s.jams.on()})
 }

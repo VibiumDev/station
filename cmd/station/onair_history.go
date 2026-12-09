@@ -196,7 +196,7 @@ func (s *server) sampleOnAir(ctx context.Context, now time.Time) {
 
 // onAirChartOrder is how the charts are laid out; metrics a rig adds that
 // aren't listed come after, in the order it reported them.
-var onAirChartOrder = []string{"Temperature", "CPU load", "Video", "Network in", "Network out", "Round trip", "API calls", "Vibium sessions"}
+var onAirChartOrder = []string{"Temperature", "CPU", "CPU load", "Video", "Network in", "Network out", "Round trip", "API calls", "Vibium sessions"}
 
 func chartOrder(seen []string) []string {
 	var out []string
@@ -208,6 +208,21 @@ func chartOrder(seen []string) []string {
 	for _, name := range seen {
 		if !slices.Contains(onAirChartOrder, name) {
 			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// issuesOf is the unix seconds of a rig's issues in the last day.
+func (h *onAirHistory) issuesOf(rigID string, now time.Time) []int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := []int64{}
+	if rh := h.rigs[rigID]; rh != nil {
+		for _, t := range rh.issues {
+			if now.Unix()-t <= 24*3600 {
+				out = append(out, t)
+			}
 		}
 	}
 	return out

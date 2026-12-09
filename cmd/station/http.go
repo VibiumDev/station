@@ -199,6 +199,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("GET /settings/rigs", s.page(station.ActionManage, s.settingsPage))
 	mux.Handle("GET /on-air", s.page(station.ActionManage, s.onAirPage))
 	mux.Handle("GET /onair", http.RedirectHandler("/on-air", http.StatusMovedPermanently))
+	mux.Handle("GET /on-air.json", s.api(station.ActionManage, s.onAirJSON))
 	mux.Handle("GET /v1/on-air", s.api(station.ActionManage, s.onAirJSON))
 	mux.Handle("GET /v1/on-air/events", s.api(station.ActionManage, s.onAirEvents))
 	mux.Handle("GET /v1/on-air/history", s.api(station.ActionManage, s.onAirHistoryJSON))

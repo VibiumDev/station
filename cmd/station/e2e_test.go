@@ -406,6 +406,7 @@ func (f *fullStation) rows() []row {
 		{"GET", "/settings/rigs", "/settings/rigs", "", ruleManage, false, false},
 		{"GET", "/on-air", "/on-air", "", ruleManage, false, false},
 		{"GET", "/v1/on-air", "/v1/on-air", "", ruleManage, false, false},
+		{"GET", "/on-air.json", "/on-air.json", "", ruleManage, false, false},
 		{"GET", "/v1/on-air/history", "/v1/on-air/history?rig=rig_a", "", ruleManage, false, false},
 		{"GET", "/settings/access", "/settings/access", "", ruleManage, false, false},
 		{"POST", "/settings/name", "/settings/name", "name=x", ruleManage, false, false},
