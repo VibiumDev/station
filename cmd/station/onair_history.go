@@ -196,7 +196,7 @@ func (s *server) sampleOnAir(ctx context.Context, now time.Time) {
 
 // onAirChartOrder is how the charts are laid out; metrics a rig adds that
 // aren't listed come after, in the order it reported them.
-var onAirChartOrder = []string{"Temperature", "CPU", "CPU load", "Video", "Network in", "Network out", "Round trip", "API calls", "Vibium sessions"}
+var onAirChartOrder = []string{"Temperature", "CPU", "CPU load", "Video", "Video drops", "Network in", "Network out", "Round trip", "API calls", "Vibium sessions"}
 
 func chartOrder(seen []string) []string {
 	var out []string

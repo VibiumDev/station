@@ -63,7 +63,8 @@ const (
 	stateOffAir   = "off_air"
 	stateNoReport = "no_report"
 	// stateWarning is a device that works but needs watching: a recent
-	// issue, a hot or throttling host, or a slow link (onAirWarning).
+	// issue, the rig's own warning, a hot or throttling host, or a slow
+	// link (onAirWarning).
 	stateWarning = "warning"
 )
 
@@ -96,6 +97,8 @@ func onAirWarning(now time.Time, d onAirDevice, host station.HostStatus, rtt tim
 	switch {
 	case d.Issue != "" && now.Sub(d.IssueAt) < warnIssueWithin:
 		return d.Issue
+	case d.warn != "":
+		return d.warn
 	case strings.Contains(host.Throttled, "now"):
 		return host.Throttled
 	case host.TempC >= warnTempC:
@@ -138,6 +141,7 @@ type onAirDevice struct {
 	Issue   string                `json:"last_issue,omitempty"`
 	IssueAt time.Time             `json:"last_issue_at,omitzero"`
 	Warning string                `json:"warning,omitempty"` // why it is a warning
+	warn    string                // the rig's own reason to watch it
 	Holder  string                `json:"holder,omitempty"`
 	Held    time.Time             `json:"held,omitzero"`
 }
@@ -190,7 +194,7 @@ func (s *server) onAirSnapshot(ctx context.Context, now time.Time) (onAirView, e
 				dv.State = stateNoReport
 			default:
 				dv.State, dv.Since, dv.Note, dv.Checks, dv.Counts = ds.State, ds.Since, ds.Note, ds.Checks, ds.Counts
-				dv.Issue, dv.IssueAt = ds.LastIssue, ds.LastIssueAt
+				dv.Issue, dv.IssueAt, dv.warn = ds.LastIssue, ds.LastIssueAt, ds.Warn
 				if dv.State == station.DeviceOnAir {
 					_, _, rtt, _ := s.tunnel.Stats(rg.ID)
 					if w := onAirWarning(now, dv, rep.status.Host, rtt); w != "" {

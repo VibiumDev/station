@@ -136,6 +136,11 @@ func TestOnAirWarning(t *testing.T) {
 	if w := onAirWarning(now, recent, station.HostStatus{}, 0); w != "" {
 		t.Errorf("an old issue still warns: %q", w)
 	}
+	warned := ok
+	warned.warn = "video dropped 7 times in the last hour"
+	if w := onAirWarning(now, warned, station.HostStatus{}, 0); w != warned.warn {
+		t.Errorf("the rig's warning: %q", w)
+	}
 	if w := onAirWarning(now, ok, station.HostStatus{Throttled: "under-voltage now"}, 0); w != "under-voltage now" {
 		t.Errorf("throttling: %q", w)
 	}

@@ -50,6 +50,9 @@ type DeviceStatus struct {
 	// words, and when; empty when it has none on record.
 	LastIssue   string    `json:"last_issue,omitempty"`
 	LastIssueAt time.Time `json:"last_issue_at,omitzero"`
+	// Warn is why a working device needs watching, in a few words, as the
+	// rig judges it (say, its video keeps dropping); empty when it doesn't.
+	Warn string `json:"warn,omitempty"`
 }
 
 // StatusCheck is one part of a device that works or doesn't.
@@ -88,7 +91,7 @@ func (s RigStatus) Clean() RigStatus {
 		default:
 			continue
 		}
-		d.Name, d.Note, d.LastIssue = clip(d.Name), clip(d.Note), clip(d.LastIssue)
+		d.Name, d.Note, d.LastIssue, d.Warn = clip(d.Name), clip(d.Note), clip(d.LastIssue), clip(d.Warn)
 		if len(d.Checks) > maxStatusItems {
 			d.Checks = d.Checks[:maxStatusItems]
 		}
