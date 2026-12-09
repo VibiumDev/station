@@ -134,17 +134,19 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"npub": npub, 
 
 {{define "on-air"}}{{template "head" (dict "Title" "On air" "Name" .Name "Named" .Named)}}{{template "header" .}}
 <main class="wrap onair"><div class="onair-top"><h1 class="onair-title">On air</h1>{{template "help" "on-air"}}
-<span class="onair-controls"><span class="onair-window" role="group" aria-label="Chart window"><button class="btn small" type="button" data-window="1h" aria-pressed="true">1h</button><button class="btn small" type="button" data-window="24h" aria-pressed="false">24h</button></span><span class="onair-zoom" role="group" aria-label="Zoom"><button class="btn small" type="button" id="onairZoomOut" aria-label="Zoom out">−</button><button class="btn small" type="button" id="onairZoomReset" title="Reset zoom (Ctrl/⌘ 0)">100%</button><button class="btn small" type="button" id="onairZoomIn" aria-label="Zoom in">+</button></span><button class="btn small" type="button" id="onairToggle" aria-pressed="false">Expand all</button></span></div>
+<span class="onair-controls"><span class="onair-window" role="group" aria-label="Chart window"><button class="btn small" type="button" data-window="1h" aria-pressed="true">1h</button><button class="btn small" type="button" data-window="24h" aria-pressed="false">24h</button></span><span class="onair-zoom" role="group" aria-label="Zoom"><button class="btn small" type="button" id="onairZoomOut" aria-label="Zoom out">−</button><button class="btn small" type="button" id="onairZoomReset" title="Back to 100%">100%</button><button class="btn small" type="button" id="onairZoomIn" aria-label="Zoom in">+</button><button class="btn small" type="button" id="onairZoomFit" title="Zoom to show every card">Fit</button></span><button class="btn small" type="button" id="onairToggle" aria-pressed="false">Expand all</button></span></div>
 <div class="helptext" id="help-on-air" hidden>
 <p>Every device on every host enrolled here, live: no need to reload. Problems come first.</p>
 <p><b>✓ On air</b>: working. <b>! Warning</b>: working, but it had an issue in the last 10 minutes, or its host is hot (80 °C or more), throttling, or slow to reach (a round trip over a second). <b>✕ Dead air</b>: the host is up but the device isn't usable, with the reason. <b>☾ Asleep</b>: working, asleep. <b>? No report</b>: the host is online but hasn't reported for 30 seconds, usually an older Roadie. <b>Off air</b>: the host is offline.</p>
-<p><b>Zoom</b> the cards without the rest of the page: Ctrl or ⌘ with the scroll wheel, a pinch, Ctrl or ⌘ with + − 0, or the − 100% + buttons. Zooming out fits more cards in a row.</p>
+<p><b>Zoom and move around</b> the board like a map: pinch, or Ctrl or ⌘ with the scroll wheel, to zoom; drag the background or scroll to move. The − 100% + buttons do the same, Fit shows every card at once, and the arrow keys move the board when it has focus.</p>
 <p>For agents: <a href="/on-air.json">/on-air.json</a> (or <code>/on-air?f=json</code>) is the same picture as JSON, with a line per device in plain words and what each state means.</p>
 <p>The meters show the host's temperature and how busy its CPU is. The strip shows the last 24 hours in half-hour blocks, red where the device had an issue. Open a card for charts over the last hour or day (1h, 24h), today's counts and the host.</p>
 </div>
+<div class="onair-viewport" id="onairViewport" tabindex="0" aria-label="The board: pinch or Ctrl/⌘ and scroll to zoom, drag to move around">
 <div class="onair-canvas" id="onairCanvas">
 <div class="onair-kpis" id="onairSummary" aria-live="polite"><span class="muted">Connecting…</span></div>
 <div class="onair-grid" id="onairRigs"></div>
+</div>
 </div>
 <noscript><p class="msg">This page needs JavaScript; <a href="/v1/on-air">/v1/on-air</a> has the same picture as JSON.</p></noscript>
 <script src="/viewer/on-air.js" defer></script>

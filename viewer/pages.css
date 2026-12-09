@@ -577,4 +577,11 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .onair-zoom .btn:first-child { border-radius: 8px 0 0 8px; }
 .onair-zoom .btn:last-child { border-radius: 0 8px 8px 0; }
 #onairZoomReset { min-width: 58px; font-variant-numeric: tabular-nums; }
-.onair-canvas { touch-action: pan-x pan-y; }
+.onair-viewport { position: relative; overflow: hidden; touch-action: none; cursor: grab; border-radius: 12px; outline-offset: 2px; }
+.onair-viewport.dragging { cursor: grabbing; user-select: none; }
+.onair-viewport.dragging * { cursor: grabbing; }
+.onair-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; padding: 2px; }
+.onair-canvas a, .onair-canvas button, .onair-canvas summary, .onair-canvas svg { cursor: pointer; }
+/* The board uses the whole width beside the sidebar, and the height below
+   its controls: it pans and zooms, so the page around it doesn't scroll. */
+main.wrap.onair { max-width: none; padding: 16px 16px 0; }
