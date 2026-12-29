@@ -1,6 +1,7 @@
 // Package sqlite is Station's storage: one SQLite file holding the event
 // store, rigs and devices, holds, the Record Store's index, API tokens,
-// enrollment codes and the audit log. Pure Go through modernc.org/sqlite.
+// enrollment codes, the audit log and the rigs' numbers over time. Pure Go
+// through modernc.org/sqlite.
 package sqlite
 
 import (
@@ -85,6 +86,12 @@ CREATE TABLE IF NOT EXISTS devices (
 	model     TEXT NOT NULL DEFAULT '',
 	os_version TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS rig_samples (
+	rig_id TEXT NOT NULL REFERENCES rigs(id) ON DELETE CASCADE,
+	at     INTEGER NOT NULL,
+	data   TEXT NOT NULL,
+	PRIMARY KEY (rig_id, at)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS hold_seq (
 	device_id TEXT PRIMARY KEY,
 	seq       INTEGER NOT NULL
