@@ -45,8 +45,10 @@
     if (v == null) return '–';
     return Math.abs(v) >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
   }
-  function clock(unix) {
-    return new Date(unix * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  function clock(unix, withDay) {
+    var d = new Date(unix * 1000);
+    var t = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    return withDay ? d.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ' ' + t : t;
   }
 
   // --- Expand all, and the chart window: both remembered on this browser.
@@ -55,8 +57,12 @@
   var hist = {}, fetched = {};
   try {
     all = localStorage.getItem('onair-expanded') === '1';
-    win = localStorage.getItem('onair-window') === '24h' ? '24h' : '1h';
+    win = localStorage.getItem('onair-window');
   } catch (e) { /* private mode */ }
+  // How often each window's charts are fetched again.
+  var EVERY = {'1h': 15e3, '24h': 60e3, '7d': 300e3, '30d': 300e3, '90d': 300e3};
+  if (!EVERY[win]) win = '1h';
+  function stored() { return win === '7d' || win === '30d' || win === '90d'; }
   function showControls() {
     if (toggle) {
       toggle.textContent = all ? 'Collapse all' : 'Expand all';
@@ -76,15 +82,33 @@
       refreshCharts(false);
     });
   }
+  function pickWindow() {
+    win = this.dataset.window;
+    try { localStorage.setItem('onair-window', win); } catch (e) { /* private mode */ }
+    hist = {}; fetched = {};
+    showControls();
+    refreshCharts(true);
+    refreshFleet(false);
+  }
   var winBtns = document.querySelectorAll('.onair-window button');
-  for (var wi = 0; wi < winBtns.length; wi++) {
-    winBtns[wi].addEventListener('click', function () {
-      win = this.dataset.window;
-      try { localStorage.setItem('onair-window', win); } catch (e) { /* private mode */ }
-      hist = {}; fetched = {};
+  for (var wi = 0; wi < winBtns.length; wi++) winBtns[wi].addEventListener('click', pickWindow);
+  // The 90-day window is offered only when the station keeps that long.
+  function offer90(maxAge) {
+    var group = document.querySelector('.onair-window');
+    var have = group && group.querySelector('[data-window="90d"]');
+    var keeps = maxAge === 0 || maxAge >= 90 * 86400;
+    if (group && keeps && !have) {
+      var b = el('button', 'btn small', '90d');
+      b.type = 'button';
+      b.dataset.window = '90d';
+      b.title = 'The last 90 days in the charts and the table, from the history the station keeps';
+      b.addEventListener('click', pickWindow);
+      group.appendChild(b);
       showControls();
-      refreshCharts(true);
-    });
+    } else if (!keeps) {
+      if (have) have.remove();
+      if (win === '90d') pickWindow.call({dataset: {window: '30d'}});
+    }
   }
   showControls();
 
@@ -438,12 +462,15 @@
   function sparkline(m, h) {
     var W = 300, H = 34;
     var box = el('div', 'oa-spark');
-    var vals = m.values || [];
-    var lastV = null, lo = Infinity, hi = -Infinity;
+    var vals = m.values || [], peaks = m.max || null;
+    var unit = m.unit ? ' ' + m.unit : '';
+    var lastV = null, lo = Infinity, hi = -Infinity, top = -Infinity;
     vals.forEach(function (v) { if (v == null) return; lastV = v; lo = Math.min(lo, v); hi = Math.max(hi, v); });
+    if (peaks) peaks.forEach(function (v) { if (v != null) top = Math.max(top, v); });
+    hi = Math.max(hi, top);
     var head = el('div', 'head');
     head.appendChild(el('span', null, m.name));
-    head.appendChild(el('b', null, fmt(lastV) + (m.unit ? ' ' + m.unit : '')));
+    head.appendChild(el('b', null, fmt(lastV) + unit + (top > -Infinity ? ' · peak ' + fmt(top) + unit : '')));
     box.appendChild(head);
     var s = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img'});
     s.setAttribute('aria-label', m.name + (lo === Infinity ? ': no data yet' : ': ' + fmt(lo) + ' to ' + fmt(hi) + (m.unit ? ' ' + m.unit : '')));
@@ -473,6 +500,15 @@
     });
     if (inRun) area += 'L' + X(prev).toFixed(1) + ' ' + H + 'Z';
     s.appendChild(svg('path', {d: area, class: 'area'}));
+    if (peaks) {
+      var pk = '', pen = false;
+      peaks.forEach(function (v, i) {
+        if (v == null) { pen = false; return; }
+        pk += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1);
+        pen = true;
+      });
+      s.appendChild(svg('path', {d: pk, class: 'peak', 'vector-effect': 'non-scaling-stroke'}));
+    }
     s.appendChild(svg('path', {d: line, class: 'line', 'vector-effect': 'non-scaling-stroke'}));
     var total = n * h.step_s;
     (h.issues || []).forEach(function (t) {
@@ -491,8 +527,8 @@
       cross.setAttribute('x2', x);
       cross.setAttribute('visibility', 'visible');
       if (!tip) { tip = el('div', 'oa-tip'); box.appendChild(tip); }
-      tip.textContent = vals[i] == null ? 'no data' : fmt(vals[i]) + (m.unit ? ' ' + m.unit : '');
-      tip.appendChild(el('span', null, clock(h.start + i * h.step_s)));
+      tip.textContent = vals[i] == null ? 'no data' : fmt(vals[i]) + unit + (peaks && peaks[i] != null ? ' · peak ' + fmt(peaks[i]) + unit : '');
+      tip.appendChild(el('span', null, clock(h.start + i * h.step_s, h.step_s >= 1800)));
       tip.style.left = (f * 100) + '%';
       tip.style.top = (s.offsetTop - 4) + 'px';
     }
@@ -510,14 +546,21 @@
     into.textContent = '';
     var ms = (h.metrics || []).filter(function (m) { return (m.values || []).some(function (v) { return v != null; }); });
     if (!ms.length) {
-      into.appendChild(el('p', 'muted', 'Charts fill in as the host reports.'));
+      into.appendChild(el('p', 'muted', stored() ? 'Nothing kept yet: the first sample is stored 5 minutes after the host reports.' : 'Charts fill in as the host reports.'));
       return;
     }
     ms.forEach(function (m) { into.appendChild(sparkline(m, h)); });
+    if (stored() && h.rig) {
+      var p = el('p', 'oa-export');
+      var a = el('a', null, 'CSV');
+      a.href = '/v1/on-air/samples?rig=' + encodeURIComponent(h.rig) + '&window=' + encodeURIComponent(h.window) + '&format=csv';
+      a.title = 'Every stored sample of this host over the window';
+      p.appendChild(a);
+      into.appendChild(p);
+    }
   }
 
-  // Fetch the charts of every opened card's rig, at most every 15 s for
-  // the hour and every minute for the day, unless forced.
+  // Fetch the charts of every opened card's rig, at most every EVERY[win] unless forced.
   function refreshCharts(force) {
     var boxes = grid.querySelectorAll('details.oa-more[open] .charts');
     var seen = {};
@@ -525,7 +568,7 @@
       var id = boxes[i].dataset.rig;
       if (seen[id]) continue;
       seen[id] = true;
-      if (!force && Date.now() - (fetched[id] || 0) < (win === '24h' ? 60e3 : 15e3)) continue;
+      if (!force && Date.now() - (fetched[id] || 0) < EVERY[win]) continue;
       fetched[id] = Date.now();
       (function (id, w) {
         fetch('/v1/on-air/history?rig=' + encodeURIComponent(id) + '&window=' + w, {credentials: 'same-origin'})
@@ -542,9 +585,180 @@
   }
   setInterval(function () { refreshCharts(false); }, 5000);
 
+  // --- The fleet table: every host's peaks side by side, from /v1/on-air/summary.
+  var fleetBox = document.getElementById('onairFleet');
+  var FLEET_COLS = [
+    {metric: 'Temperature', stat: 'peak', label: 'Temp peak', warnAt: 80},
+    {metric: 'CPU', stat: 'peak', label: 'CPU peak'},
+    {metric: 'Memory', stat: 'peak', label: 'Memory peak'},
+    {metric: 'Storage', stat: 'last', label: 'Storage'}
+  ];
+  var WORDS = {'24h': '24 hours', '7d': '7 days', '30d': '30 days', '90d': '90 days'};
+  var RANK = {off_air: 0, dead_air: 1, warning: 2, no_report: 3, asleep: 4, on_air: 5};
+  var fleet = null, fleetAt = 0, fleetFor = '', sortKey = 'state', sortDir = 1, lastView = null;
+  var fleetBody = null, fleetTitle = null;
+  function fleetWindow() { return win === '1h' ? '24h' : win; }
+  function num(v, unit) {
+    return (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : fmt(v)) + (unit ? ' ' + unit : '');
+  }
+  function stat(rig, name) {
+    var ms = rig.metrics || [];
+    for (var i = 0; i < ms.length; i++) if (ms[i].name === name) return ms[i];
+    return null;
+  }
+  function offline(rig) {
+    var m = 0;
+    (rig.gaps || []).forEach(function (g) { m += g.minutes; });
+    return m;
+  }
+  // The worst of a host's devices, and where its cards come in the board.
+  function live(id) {
+    var rigs = (lastView && lastView.rigs) || [];
+    for (var i = 0; i < rigs.length; i++) {
+      if (rigs[i].id !== id) continue;
+      var worst = null;
+      (rigs[i].devices || []).forEach(function (d) { if (!worst || RANK[d.state] < RANK[worst.state]) worst = d; });
+      return {order: i, device: worst};
+    }
+    return {order: 1e6, device: null};
+  }
+  function sortValue(rig, key) {
+    if (key === 'host') return rig.name;
+    if (key === 'offline') return rig.samples ? offline(rig) : null;
+    for (var i = 0; i < FLEET_COLS.length; i++) {
+      if (FLEET_COLS[i].metric !== key) continue;
+      var s = stat(rig, key);
+      return s ? s[FLEET_COLS[i].stat] : null;
+    }
+    return live(rig.id).order;
+  }
+  function heading(tr, label, key, numeric) {
+    var th = el('th', numeric ? 'num' : null);
+    th.scope = 'col';
+    var b = el('button', null, label);
+    b.type = 'button';
+    if (sortKey === key) th.setAttribute('aria-sort', sortDir < 0 ? 'descending' : 'ascending');
+    b.addEventListener('click', function () {
+      if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = key === 'host' || key === 'state' ? 1 : -1; }
+      drawFleet();
+    });
+    th.appendChild(b);
+    tr.appendChild(th);
+  }
+  function drawFleet() {
+    if (!fleetBox || !fleet) return;
+    if (!fleetBody) {
+      var box = el('details', 'oa-fleet');
+      var open = true;
+      try { open = localStorage.getItem('onair-fleet') !== '0'; } catch (e) { /* private mode */ }
+      box.open = open;
+      box.addEventListener('toggle', function () {
+        try { localStorage.setItem('onair-fleet', box.open ? '1' : '0'); } catch (e) { /* private mode */ }
+        if (typeof apply === 'function') apply();
+      });
+      fleetTitle = el('summary');
+      box.appendChild(fleetTitle);
+      fleetBody = el('div');
+      box.appendChild(fleetBody);
+      fleetBox.appendChild(box);
+    }
+    fleetTitle.textContent = 'Hosts over the last ' + WORDS[fleet.window];
+    fleetBody.textContent = '';
+    var rigs = (fleet.rigs || []).slice();
+    if (!rigs.some(function (r) { return r.samples; })) {
+      fleetBody.appendChild(el('p', 'muted note', 'Nothing kept yet: the first sample is stored 5 minutes after a host reports.'));
+      return;
+    }
+    var key = sortKey, dir = sortDir;
+    rigs.sort(function (a, b) {
+      var x = sortValue(a, key), y = sortValue(b, key);
+      if (x == null || y == null) return (x == null) - (y == null); // hosts without the number go last
+      if (typeof x === 'string') return dir * x.localeCompare(y, undefined, {numeric: true});
+      return dir * (x - y);
+    });
+    var top = {};
+    (fleet.fleet || []).forEach(function (f) { if (f.rigs > 1) top[f.name] = f.peak_rig; });
+    var table = el('table'), head = el('thead'), tr = el('tr');
+    heading(tr, 'Host', 'host');
+    heading(tr, 'State', 'state');
+    FLEET_COLS.forEach(function (c) { heading(tr, c.label, c.metric, true); });
+    heading(tr, 'Offline', 'offline', true);
+    head.appendChild(tr);
+    table.appendChild(head);
+    var body = el('tbody');
+    rigs.forEach(function (rig) {
+      var row = el('tr');
+      var name = el('th', null, rig.name);
+      name.scope = 'row';
+      row.appendChild(name);
+      var d = live(rig.id).device;
+      var st = el('td', 'st');
+      if (d) {
+        st.appendChild(el('i', d.state.replace('_', '-'), MARK[d.state] || '?'));
+        st.appendChild(document.createTextNode(reason(d)));
+      }
+      row.appendChild(st);
+      FLEET_COLS.forEach(function (c) {
+        var s = stat(rig, c.metric);
+        var td = el('td', 'num', s ? num(s[c.stat], s.unit) : '–');
+        if (s) {
+          td.title = 'mean ' + num(s.mean, s.unit) + ' · 95% of the time under ' + num(s.p95, s.unit) + ' · peak ' + num(s.peak, s.unit) + ' on ' + clock(Date.parse(s.peak_at) / 1000, true);
+          if (c.stat === 'peak' && top[c.metric] === rig.name) td.className += ' top';
+          if (c.warnAt && s[c.stat] >= c.warnAt) td.className += ' hot';
+        }
+        row.appendChild(td);
+      });
+      var off = el('td', 'num');
+      if (!rig.samples) off.textContent = 'no data';
+      else if (!(rig.gaps || []).length) off.textContent = 'none';
+      else {
+        off.textContent = span(offline(rig) * 60);
+        off.className += ' gap';
+        off.title = rig.gaps.map(function (g) { return clock(Date.parse(g.from) / 1000, true) + ' for ' + span(g.minutes * 60); }).join('\n');
+      }
+      row.appendChild(off);
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    fleetBody.appendChild(table);
+    var foot = el('p', 'note');
+    foot.appendChild(document.createTextNode('Bold: the highest of the column. The same numbers for agents: '));
+    var a = el('a', null, 'JSON');
+    a.href = '/v1/on-air/summary?window=' + encodeURIComponent(fleet.window);
+    foot.appendChild(a);
+    foot.appendChild(document.createTextNode(' · every sample: '));
+    var c = el('a', null, 'CSV');
+    c.href = '/v1/on-air/samples?window=' + encodeURIComponent(fleet.window) + '&format=csv';
+    foot.appendChild(c);
+    fleetBody.appendChild(foot);
+    if (typeof apply === 'function') apply();
+  }
+  // Fetched again every 5 minutes, as often as the station stores a sample.
+  function refreshFleet(force) {
+    if (!fleetBox) return;
+    var w = fleetWindow();
+    if (!force && fleetFor === w && Date.now() - fleetAt < 300e3) return;
+    fleetAt = Date.now();
+    fleetFor = w;
+    fetch('/v1/on-air/summary?window=' + w, {credentials: 'same-origin'})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) {
+        if (!s) return;
+        offer90(s.max_age_s);
+        if (s.window !== fleetWindow()) return;
+        fleet = s;
+        drawFleet();
+      })
+      .catch(function () { fleetAt = 0; });
+  }
+  setInterval(function () { refreshFleet(false); }, 30000);
+
   // --- The whole picture.
   function render(v) {
+    lastView = v;
     summary(v);
+    drawFleet();
+    refreshFleet(false);
     grid.textContent = '';
     (v.rigs || []).forEach(function (rig) {
       (rig.devices || []).forEach(function (d) { grid.appendChild(card(d, rig)); });

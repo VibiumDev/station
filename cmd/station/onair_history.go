@@ -20,8 +20,9 @@ import (
 const onAirSample = 5 * time.Second
 
 type onAirHistory struct {
-	mu   sync.Mutex
-	rigs map[string]*rigHistory
+	mu     sync.Mutex
+	rigs   map[string]*rigHistory
+	pruned time.Time // when the database was last cleared of old samples
 }
 
 type rigHistory struct {
@@ -37,6 +38,8 @@ type rigHistory struct {
 	minute int64
 	sum    map[string]float64
 	n      map[string]int
+	// the slot being gathered for the database (onair_store.go)
+	slot slotSum
 }
 
 // ring keeps one value per metric per slot of step seconds, size slots.
@@ -119,6 +122,7 @@ func (s *server) runOnAirHistory(ctx context.Context) {
 			return
 		case now := <-t.C:
 			s.sampleOnAir(ctx, now)
+			s.pruneOnAir(ctx, now)
 		}
 	}
 }
@@ -131,8 +135,10 @@ func (s *server) sampleOnAir(ctx context.Context, now time.Time) {
 	h := &s.onairHistory
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	slot := onAirSlotOf(now)
 	for _, rg := range rigs {
 		rh := h.rig(rg.ID)
+		s.storeOnAir(ctx, rg.ID, rh, slot)
 		in, out, rtt, online := s.tunnel.Stats(rg.ID)
 		if !online {
 			rh.prevAt = time.Time{}
@@ -191,12 +197,14 @@ func (s *server) sampleOnAir(ctx context.Context, now time.Time) {
 			rh.sum[name] += v
 			rh.n[name]++
 		}
+		rh.slot.add(slot, m)
 	}
 }
 
 // onAirChartOrder is how the charts are laid out; metrics a rig adds that
 // aren't listed come after, in the order it reported them.
-var onAirChartOrder = []string{"Temperature", "CPU", "CPU load", "Video", "Video drops", "Network in", "Network out", "Round trip", "API calls", "Vibium sessions"}
+var onAirChartOrder = []string{"Temperature", "CPU", "CPU load", "Memory", "Roadie memory", "Swap", "Storage", "Disk writes", "Video", "Video drops",
+	"Uplink in", "Uplink out", "Network in", "Network out", "Round trip", "API calls", "Vibium sessions"}
 
 func chartOrder(seen []string) []string {
 	var out []string
@@ -231,13 +239,18 @@ func (h *onAirHistory) issuesOf(rigID string, now time.Time) []int64 {
 type onAirSeries struct {
 	Name   string `json:"name"`
 	Unit   string `json:"unit,omitempty"`
-	Values []any  `json:"values"` // oldest first, one per step, null where unknown
+	Values []any  `json:"values"`        // oldest first, one per step, null where unknown
+	Max    []any  `json:"max,omitempty"` // each step's peak, in the stored windows
 }
 
-// onAirHistoryJSON answers GET /v1/on-air/history?rig=<id>&window=1h|24h.
+// onAirHistoryJSON answers GET /v1/on-air/history: 1h|24h from memory, 7d|30d|90d from the database.
 func (s *server) onAirHistoryJSON(w http.ResponseWriter, r *http.Request, p station.Principal) {
 	id := r.URL.Query().Get("rig")
 	window := r.URL.Query().Get("window")
+	if window == "7d" || window == "30d" || window == "90d" {
+		s.onAirStoredJSON(w, r, id, window)
+		return
+	}
 	if window != "24h" {
 		window = "1h"
 	}

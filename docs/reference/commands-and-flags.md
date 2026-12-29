@@ -36,6 +36,7 @@ To set a station up step by step, see
 | `--records-max-file` | `256M` | The largest file the Record Store takes |
 | `--records-max-total` | `2G` | How much it keeps before the oldest files go; `0` for no limit |
 | `--records-max-age` | `720h` | How long it keeps a file; `0` for ever |
+| `--on-air-max-age` | `720h` | How long On air keeps the rigs' numbers (a sample per rig every 5 minutes, about 6 MB per rig per 30 days); `0` for ever. `--on-air-max-age 2160h` keeps 90 days and adds a 90d window to the page. A shorter time removes what is older within the hour |
 | `--vibium` | `$STATION_VIBIUM`, else `vibium` on `PATH` | The Vibium binary a jam session drives devices with, through `vibium mcp` |
 | `--piper` | `$STATION_PIPER`, else `piper/venv/bin/python` in the data directory, else `piper` on `PATH` | The Python that has `piper-tts[http]`: the station runs Piper's server with it, so jam sessions speak with a voice from `piper/` in the data directory |
 | `--sherpa` | `$STATION_SHERPA`, else `sherpa/venv/bin/python` in the data directory, else `sherpa-onnx-cli` on `PATH` | The Python that has `sherpa-onnx` and `websockets`: the station runs a speech-to-text server with it, so jam sessions listen with a model from `sherpa/` in the data directory |
