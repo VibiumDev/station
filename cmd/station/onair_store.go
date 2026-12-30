@@ -233,7 +233,7 @@ func onAirWindow(w http.ResponseWriter, r *http.Request) (string, int64, bool) {
 
 type onAirStat struct {
 	Name   string    `json:"name"`
-	Unit   string    `json:"unit,omitempty"`
+	Unit   string    `json:"unit"`
 	Mean   float64   `json:"mean"`
 	P95    float64   `json:"p95"`
 	Peak   float64   `json:"peak"`
@@ -290,7 +290,7 @@ var onAirSummaryLegend = map[string]string{
 
 type onAirFleetStat struct {
 	Name    string  `json:"name"`
-	Unit    string  `json:"unit,omitempty"`
+	Unit    string  `json:"unit"`
 	Mean    float64 `json:"mean"`
 	Peak    float64 `json:"peak"`
 	PeakRig string  `json:"peak_rig"`

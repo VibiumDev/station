@@ -211,6 +211,9 @@ func TestOnAirSummaryIsCachedUntilTheNextSlot(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || len(v.Rigs) != 1 {
 			t.Fatalf("summary: %v %s", err, w.Body)
 		}
+		if !strings.Contains(strings.ReplaceAll(w.Body.String(), " ", ""), `"unit":""`) {
+			t.Errorf("a metric without a unit lost the field: %s", w.Body)
+		}
 		return v.Rigs[0].Samples, v.Rigs[0].Online
 	}
 	slot := onAirSlotOf(time.Now())
