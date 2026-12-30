@@ -82,6 +82,78 @@
     });
   }
   showCols();
+
+  // Which charts an open card shows: a preset, or the viewer's own pick.
+  var CHARTS = ['Temperature', 'CPU', 'CPU load', 'Memory', 'Roadie memory', 'Swap', 'Storage', 'Disk writes', 'Video', 'Video drops',
+    'Uplink in', 'Uplink out', 'Network in', 'Network out', 'Round trip', 'API calls', 'Vibium sessions'];
+  var BASIC = ['Temperature', 'CPU', 'Memory', 'Storage', 'Uplink in', 'Uplink out'];
+  var PICKS = {basic: 'Basic', all: 'All', own: 'Custom'};
+  var PICK_TIPS = {basic: 'Temperature, CPU, memory, storage and uplink traffic', all: 'Every chart the host has numbers for', own: 'The charts ticked below'};
+  var pick = 'basic', own = BASIC.slice();
+  try {
+    if (PICKS[localStorage.getItem('onair-charts')]) pick = localStorage.getItem('onair-charts');
+    var saved = JSON.parse(localStorage.getItem('onair-charts-own') || 'null');
+    if (Array.isArray(saved)) own = saved.filter(function (n) { return typeof n === 'string'; });
+  } catch (e) { /* private mode */ }
+  function shown(name) { return pick === 'all' || (pick === 'own' ? own : BASIC).indexOf(name) >= 0; }
+  var pickBox = document.getElementById('onairPick'), pickMenu = document.getElementById('onairPickMenu');
+  var pickBtns = {}, pickChecks = {};
+  function showPick() {
+    var name = document.getElementById('onairPickName');
+    if (name) name.textContent = PICKS[pick];
+    Object.keys(pickBtns).forEach(function (p) { pickBtns[p].setAttribute('aria-pressed', String(p === pick)); });
+    Object.keys(pickChecks).forEach(function (n) { pickChecks[n].checked = shown(n); });
+  }
+  function setPick(p, list) {
+    pick = p;
+    if (list) own = list;
+    try {
+      localStorage.setItem('onair-charts', pick);
+      localStorage.setItem('onair-charts-own', JSON.stringify(own));
+    } catch (e) { /* private mode */ }
+    showPick();
+    var bs = grid.querySelectorAll('.charts');
+    for (var j = 0; j < bs.length; j++) if (hist[bs[j].dataset.rig]) drawCharts(bs[j], hist[bs[j].dataset.rig]);
+    if (typeof apply === 'function') apply();
+  }
+  function addCheck(name) {
+    var l = el('label'), c = el('input');
+    c.type = 'checkbox';
+    c.addEventListener('change', function () {
+      var list = Object.keys(pickChecks).filter(function (n) { return pickChecks[n].checked; });
+      setPick('own', list);
+    });
+    l.appendChild(c);
+    l.appendChild(document.createTextNode(name));
+    pickMenu.appendChild(l);
+    pickChecks[name] = c;
+  }
+  // A metric a rig made up gets a box of its own the first time it is seen.
+  function knowChart(name) {
+    if (!pickMenu || pickChecks[name]) return;
+    addCheck(name);
+    pickChecks[name].checked = shown(name);
+  }
+  if (pickBox && pickMenu) {
+    var presets = el('div', 'presets');
+    Object.keys(PICKS).forEach(function (p) {
+      var b = el('button', 'btn small', PICKS[p]);
+      b.type = 'button';
+      b.title = PICK_TIPS[p];
+      b.addEventListener('click', function () { setPick(p); });
+      presets.appendChild(b);
+      pickBtns[p] = b;
+    });
+    pickMenu.appendChild(presets);
+    CHARTS.forEach(addCheck);
+    showPick();
+    document.addEventListener('click', function (e) { if (pickBox.open && !pickBox.contains(e.target)) pickBox.open = false; });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !pickBox.open) return;
+      pickBox.open = false;
+      pickBox.querySelector('summary').focus();
+    });
+  }
   function showControls() {
     if (toggle) {
       toggle.textContent = all ? 'Collapse all' : 'Expand all';
@@ -569,15 +641,20 @@
       into.appendChild(el('p', 'muted', stored() ? 'Nothing kept yet: the first sample is stored 5 minutes after the host reports.' : 'Charts fill in as the host reports.'));
       return;
     }
-    ms.forEach(function (m) { into.appendChild(sparkline(m, h)); });
+    ms.forEach(function (m) { knowChart(m.name); });
+    var vis = ms.filter(function (m) { return shown(m.name); });
+    if (!vis.length && pick === 'basic') vis = ms; // a host with none of the basics still shows what it has
+    vis.forEach(function (m) { into.appendChild(sparkline(m, h)); });
+    var p = el('p', 'oa-export');
+    if (vis.length < ms.length) p.appendChild(document.createTextNode(vis.length + ' of ' + ms.length + ' charts shown'));
     if (stored() && h.rig) {
-      var p = el('p', 'oa-export');
+      if (p.firstChild) p.appendChild(document.createTextNode(' · '));
       var a = el('a', null, 'CSV');
       a.href = '/v1/on-air/samples?rig=' + encodeURIComponent(h.rig) + '&window=' + encodeURIComponent(h.window) + '&format=csv';
       a.title = 'Every stored sample of this host over the window';
       p.appendChild(a);
-      into.appendChild(p);
     }
+    if (p.firstChild) into.appendChild(p);
   }
 
   // Fetch the charts of every opened card's rig, at most every EVERY[win] unless forced.
@@ -676,8 +753,24 @@
         try { localStorage.setItem('onair-fleet', box.open ? '1' : '0'); } catch (e) { /* private mode */ }
         if (typeof apply === 'function') apply();
       });
-      fleetTitle = el('summary');
-      box.appendChild(fleetTitle);
+      var sum = el('summary');
+      fleetTitle = el('span');
+      sum.appendChild(fleetTitle);
+      var help = el('p', 'note help', 'Each host\'s peaks over the time picked above (1h shows the last 24 hours). Offline adds up gaps of 10 minutes or more. Click a heading to sort. Hover a number for its mean and when it peaked.');
+      help.hidden = true;
+      var q = el('button', 'qhelp', '?');
+      q.type = 'button';
+      q.setAttribute('aria-label', 'What this table is');
+      q.setAttribute('aria-expanded', 'false');
+      q.addEventListener('click', function (e) {
+        e.preventDefault(); // the summary would fold the table
+        help.hidden = !help.hidden;
+        q.setAttribute('aria-expanded', String(!help.hidden));
+        if (typeof apply === 'function') apply();
+      });
+      sum.appendChild(q);
+      box.appendChild(sum);
+      box.appendChild(help);
       fleetBody = el('div');
       box.appendChild(fleetBody);
       fleetBox.appendChild(box);

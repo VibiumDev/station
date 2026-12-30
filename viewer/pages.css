@@ -500,6 +500,19 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .onair-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 14px; }
 .onair-title { margin: 0; font: 700 26px/1.2 var(--sans); }
 .onair-controls { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.onair-pick { position: relative; }
+.onair-pick > summary { list-style: none; }
+.onair-pick > summary::-webkit-details-marker { display: none; }
+.onair-pick > summary::after { content: "▾"; margin-left: 6px; }
+.onair-pick[open] > summary { border-color: var(--accent); color: var(--text); }
+.onair-pick .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 200px; background: var(--surface); border: 1px solid var(--line-card); border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); z-index: 30; }
+.onair-pick .presets { display: flex; margin-bottom: 8px; }
+.onair-pick .presets .btn { flex: 1; border-radius: 0; }
+.onair-pick .presets .btn + .btn { margin-left: -1px; }
+.onair-pick .presets .btn:first-child { border-radius: 8px 0 0 8px; }
+.onair-pick .presets .btn:last-child { border-radius: 0 8px 8px 0; }
+.onair-pick .presets .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--text); position: relative; }
+.onair-pick label { display: flex; align-items: center; gap: 8px; padding: 3px 0; font: 14px/1.4 var(--sans); color: var(--text-2); white-space: nowrap; cursor: pointer; }
 .onair-label { align-self: center; font: 13px/1 var(--sans); color: var(--text-muted); white-space: nowrap; }
 .onair-window, .onair-cols { display: inline-flex; }
 .onair-window .btn, .onair-cols .btn { border-radius: 0; }
@@ -535,6 +548,8 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .oa-fleet .st i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font: 700 10px/1 var(--sans); font-style: normal; color: #fff; margin-right: 6px; background: var(--text-muted); }
 .oa-fleet .st i.on-air { background: var(--oa-ok); } .oa-fleet .st i.warning { background: var(--oa-warn); color: #1a1a1a; } .oa-fleet .st i.dead-air, .oa-fleet .st i.off-air { background: var(--oa-bad); }
 .oa-fleet .note { margin: 0; padding: 8px 16px 10px; border-top: 1px solid var(--line-card); font: 12px/1.4 var(--sans); color: var(--text-muted); }
+.oa-fleet .note.help { width: 0; min-width: 100%; box-sizing: border-box; font-size: 13px; line-height: 1.5; }
+.oa-fleet > summary .qhelp { vertical-align: middle; }
 .onair-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; align-items: start; }
 .oa-card { background: var(--surface); border: 1px solid var(--line-card); border-radius: 14px; overflow: hidden; }
 .oa-band { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
