@@ -499,13 +499,14 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 :root[data-theme="dark"] .onair { --oa-warn-ink: #fbb315; }
 .onair-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 14px; }
 .onair-title { margin: 0; font: 700 26px/1.2 var(--sans); }
-.onair-controls { margin-left: auto; display: flex; gap: 8px; }
+.onair-controls { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .onair-label { align-self: center; font: 13px/1 var(--sans); color: var(--text-muted); white-space: nowrap; }
-.onair-window { display: inline-flex; }
-.onair-window .btn { border-radius: 0; }
-.onair-window .btn:first-child { border-radius: 8px 0 0 8px; }
-.onair-window .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
-.onair-window .btn[aria-pressed="true"], #onairToggle[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+.onair-window, .onair-cols { display: inline-flex; }
+.onair-window .btn, .onair-cols .btn { border-radius: 0; }
+.onair-cols .btn + .btn { margin-left: -1px; }
+.onair-window .btn:first-child, .onair-cols .btn:first-child { border-radius: 8px 0 0 8px; }
+.onair-window .btn:last-child, .onair-cols .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.onair-window .btn[aria-pressed="true"], .onair-cols .btn[aria-pressed="true"], #onairToggle[aria-pressed="true"] { border-color: var(--accent); color: var(--text); position: relative; }
 
 .onair-kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 18px; }
 .oa-kpi { background: var(--surface); border: 1px solid var(--line-card); border-radius: 12px; padding: 12px 16px; min-width: 130px; }
@@ -580,10 +581,14 @@ details[data-float] > .menu { position: fixed; top: 0; right: auto; left: -9999p
 .oa-more .inner { padding: 0 16px 12px; font-size: 13px; color: var(--text-2); }
 .oa-more .inner p { margin: 6px 0; }
 .oa-more .mono { font: 12px var(--mono); color: var(--text-muted); }
-.oa-spark { position: relative; margin: 8px 0; }
-.oa-spark .head { display: flex; justify-content: space-between; font: 12px/1.4 var(--sans); color: var(--text-2); }
-.oa-spark .head b { font: 600 12px var(--sans); color: var(--text); }
-.oa-spark svg { display: block; width: 100%; height: 34px; background: var(--surface-2); border-radius: 4px; touch-action: none; }
+.oa-card:has(.oa-more[open]) { grid-column: span var(--oa-cols, 1); }
+.oa-more .charts { display: grid; grid-template-columns: repeat(var(--oa-cols, 1), minmax(0, 1fr)); gap: 0 20px; }
+.oa-more .charts > p { grid-column: 1 / -1; }
+.oa-spark { position: relative; margin: 6px 0; min-width: 0; }
+.oa-spark .head { display: flex; justify-content: space-between; gap: 8px; font: 12px/1.4 var(--sans); color: var(--text-2); }
+.oa-spark .head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oa-spark .head b { font: 600 12px var(--sans); color: var(--text); white-space: nowrap; }
+.oa-spark svg { display: block; width: 100%; height: 40px; background: var(--surface-2); border-radius: 4px; touch-action: none; }
 .oa-spark .line { stroke: var(--accent); stroke-width: 2; fill: none; }
 .oa-spark .area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
 .oa-spark .peak { stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 1; fill: none; }

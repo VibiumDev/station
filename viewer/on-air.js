@@ -63,6 +63,25 @@
   var EVERY = {'1h': 15e3, '24h': 60e3, '7d': 300e3, '30d': 300e3, '90d': 300e3};
   if (!EVERY[win]) win = '1h';
   function stored() { return win === '7d' || win === '30d' || win === '90d'; }
+  // Charts per row: an open card spans that many board columns, as far as the board has them.
+  var cols = 2;
+  try { cols = parseInt(localStorage.getItem('onair-cols'), 10) || 2; } catch (e) { /* private mode */ }
+  if (cols < 1 || cols > 3) cols = 2;
+  function showCols() {
+    var have = Math.max(1, Math.floor((grid.clientWidth + 14) / 284)); // .onair-grid: 270px columns, 14px gap
+    grid.style.setProperty('--oa-cols', Math.min(cols, have));
+    var bs = document.querySelectorAll('.onair-cols button');
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', String(+bs[i].dataset.cols === cols));
+  }
+  var colBtns = document.querySelectorAll('.onair-cols button');
+  for (var ci = 0; ci < colBtns.length; ci++) {
+    colBtns[ci].addEventListener('click', function () {
+      cols = +this.dataset.cols;
+      try { localStorage.setItem('onair-cols', String(cols)); } catch (e) { /* private mode */ }
+      showCols();
+    });
+  }
+  showCols();
   function showControls() {
     if (toggle) {
       toggle.textContent = all ? 'Collapse all' : 'Expand all';
@@ -156,6 +175,7 @@
     var top = vp.getBoundingClientRect().top;
     vp.style.height = Math.max(240, window.innerHeight - top - 16) + 'px';
     canvas.style.width = vp.clientWidth - 4 + 'px';
+    showCols();
     apply();
   }
   function fit() {
@@ -460,7 +480,7 @@
   // One chart: a line over the window with the area under it, the rig's
   // issues as red ticks, and a crosshair with the value under the pointer.
   function sparkline(m, h) {
-    var W = 300, H = 34;
+    var W = 300, H = 40;
     var box = el('div', 'oa-spark');
     var vals = m.values || [], peaks = m.max || null;
     var unit = m.unit ? ' ' + m.unit : '';
@@ -470,7 +490,7 @@
     hi = Math.max(hi, top);
     var head = el('div', 'head');
     head.appendChild(el('span', null, m.name));
-    head.appendChild(el('b', null, fmt(lastV) + unit + (top > -Infinity ? ' · peak ' + fmt(top) + unit : '')));
+    head.appendChild(el('b', null, fmt(lastV) + (top > -Infinity ? ' · peak ' + fmt(top) : '') + unit));
     box.appendChild(head);
     var s = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img'});
     s.setAttribute('aria-label', m.name + (lo === Infinity ? ': no data yet' : ': ' + fmt(lo) + ' to ' + fmt(hi) + (m.unit ? ' ' + m.unit : '')));
