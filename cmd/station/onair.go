@@ -279,7 +279,15 @@ func (s *server) onAirJSON(w http.ResponseWriter, r *http.Request, p station.Pri
 		Summary []string  `json:"summary"`
 		onAirView
 		Legend map[string]string `json:"legend"`
-	}{now.Truncate(time.Second), onAirSummary(v, now), v, onAirLegend})
+		More   map[string]string `json:"more"`
+	}{now.Truncate(time.Second), onAirSummary(v, now), v, onAirLegend, onAirMore})
+}
+
+// onAirMore names the endpoints with numbers over time, for agents.
+var onAirMore = map[string]string{
+	"history": "/v1/on-air/history?rig=<id>&window=1h|24h|7d|30d|90d: one rig's charts; 7d and longer come from the database, with each step's peak in max",
+	"summary": "/v1/on-air/summary?window=24h|7d|30d|90d[&rig=<id>]: each rig's mean, p95, peak, low and last value per metric over the window, its gaps, and the fleet's peaks; max_age_s says how far back the station keeps samples",
+	"samples": "/v1/on-air/samples?window=24h|7d|30d|90d[&rig=<id>][&format=csv]: the stored 5-minute samples (avg and max per metric)",
 }
 
 // onAirLegend says what each state means, for whoever reads the JSON.

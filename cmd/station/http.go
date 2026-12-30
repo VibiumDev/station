@@ -53,10 +53,13 @@ type server struct {
 	jams         *jams
 	onair        onAir        // the rigs' last reports, for On air
 	onairHistory onAirHistory // their numbers over time, for its charts
-	turnInfo     string
-	publicURL    string
-	mode         string
-	mdns         bool
+	// onairMaxAge is how long the database keeps those numbers; 0 for ever.
+	onairMaxAge    time.Duration
+	onairSummaries onAirSummaryCache
+	turnInfo       string
+	publicURL      string
+	mode           string
+	mdns           bool
 	// The name may change from the Settings page while the station runs.
 	nameMu   sync.RWMutex
 	mdnsStop func() // the LAN advertisement, to redo under a new name
@@ -203,6 +206,8 @@ func (s *server) handler() http.Handler {
 	mux.Handle("GET /v1/on-air", s.api(station.ActionManage, s.onAirJSON))
 	mux.Handle("GET /v1/on-air/events", s.api(station.ActionManage, s.onAirEvents))
 	mux.Handle("GET /v1/on-air/history", s.api(station.ActionManage, s.onAirHistoryJSON))
+	mux.Handle("GET /v1/on-air/summary", s.api(station.ActionManage, s.onAirSummaryJSON))
+	mux.Handle("GET /v1/on-air/samples", s.api(station.ActionManage, s.onAirSamples))
 	mux.Handle("GET /settings/access", s.page(station.ActionManage, s.settingsPage))
 	mux.Handle("POST /settings/name", s.page(station.ActionManage, s.setName))
 	mux.Handle("POST /settings/tokens", s.page(station.ActionManage, s.createToken))

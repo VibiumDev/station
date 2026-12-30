@@ -307,6 +307,7 @@ func serve(args []string) int {
 	recordsMaxFile := fs.String("records-max-file", "256M", "the largest file the Record Store takes (bytes, or K, M, G)")
 	recordsMaxTotal := fs.String("records-max-total", "2G", "how much the Record Store keeps before the oldest files go (0: no limit)")
 	recordsMaxAge := fs.Duration("records-max-age", 30*24*time.Hour, "how long the Record Store keeps a file (0: for ever)")
+	onAirMaxAge := fs.Duration("on-air-max-age", onAirMaxAgeDefault, "how long On air keeps the rigs' numbers, a sample every 5 minutes (0: for ever)")
 	vibiumPath := fs.String("vibium", "", "the Vibium binary jams drive devices with (default: $STATION_VIBIUM, or vibium on PATH)")
 	piperPath := fs.String("piper", "", "the Python that has piper-tts[http], whose server the station runs for jams to speak (default: $STATION_PIPER, piper/venv/bin/python in the data directory, or piper on PATH)")
 	sherpaPath := fs.String("sherpa", "", "the Python that has sherpa-onnx and websockets, with which the station runs a speech-to-text server for jams to listen (default: $STATION_SHERPA, sherpa/venv/bin/python in the data directory, or sherpa-onnx-cli on PATH)")
@@ -545,6 +546,7 @@ func serve(args []string) int {
 			}},
 	}
 	ts.OnStatus = s.onair.set
+	s.onairMaxAge = *onAirMaxAge
 	go s.runOnAirHistory(context.Background())
 	// The Record Store: files by hash on disk, indexed in the database,
 	// uploads signed by the station key on the account's behalf.
